@@ -1,0 +1,3614 @@
+diff -ruN app/trading_app/lib/controllers/app_controller.dart new/trading_app/lib/controllers/app_controller.dart
+--- app/trading_app/lib/controllers/app_controller.dart	2026-12-01 13:21:56.000000000 +0530
++++ new/trading_app/lib/controllers/app_controller.dart	2026-12-01 14:48:01.991438479 +0530
+@@ -1,44 +1,108 @@
+ import 'package:get/get.dart';
++import '../models/models.dart';
+ import '../services/market_feed.dart';
+ import '../services/portfolio_store.dart';
+-import '../models/models.dart';
+ 
+-/// Owns the long-lived application services and exposes them through GetX.
++/// Owns the long-lived services and every user action. Views never calculate
++/// balances or mutate models directly.
+ class AppController extends GetxController {
+   AppController({required this.store});
+   final PortfolioStore store;
+   final MarketFeed market = MarketFeed();
++
++  // UI state that must survive switching tabs.
+   final selectedTab = 0.obs;
++  final selectedWatchlist = 0.obs;
++  final holdingSort = HoldingSort.pnl.obs;
+ 
+-  /// Controller entry point for an order. Views never calculate balances or
+-  /// mutate a holding directly.
+-  Future<String?> placeOrder({
++  /// Latest traded price for [symbol], in paise.
++  int ltp(String symbol) => market.quotes[symbol]!.value.last;
++
++  // ---------------------------------------------------------------- orders
++
++  /// Executes at the LTP read *right now*, i.e. at the moment of submission.
++  Future<OrderResult> placeOrder({
+     required String symbol,
+     required int quantity,
+-    required int price,
+     required bool isBuy,
+-  }) => store.execute(
+-    symbol: symbol,
+-    quantity: quantity,
+-    price: price,
+-    isBuy: isBuy,
+-  );
++  }) =>
++      store.execute(
++        symbol: symbol,
++        quantity: quantity,
++        price: ltp(symbol),
++        isBuy: isBuy,
++      );
++
++  // ------------------------------------------------------------ watchlists
+ 
+-  Future<void> createWatchlist(String name) async {
++  String? _validateName(String name, {Watchlist? except}) {
++    if (name.isEmpty) return 'Name cannot be empty.';
++    if (name.length > 24) return 'Keep the name under 24 characters.';
++    final clash = store.watchlists.any(
++      (w) => w != except && w.name.toLowerCase() == name.toLowerCase(),
++    );
++    return clash ? 'A watchlist with this name already exists.' : null;
++  }
++
++  /// Returns an error message, or null on success.
++  Future<String?> createWatchlist(String rawName) async {
++    final name = rawName.trim();
++    final error = _validateName(name);
++    if (error != null) return error;
+     store.watchlists.add(Watchlist(
+       id: DateTime.now().microsecondsSinceEpoch.toString(),
+       name: name,
+       symbols: [],
+     ));
++    selectedWatchlist.value = store.watchlists.length - 1;
+     await store.changed();
++    return null;
+   }
+ 
+-  Future<void> updateWatchlist() => store.changed();
++  Future<String?> renameWatchlist(Watchlist watchlist, String rawName) async {
++    final name = rawName.trim();
++    final error = _validateName(name, except: watchlist);
++    if (error != null) return error;
++    watchlist.name = name;
++    await store.changed();
++    return null;
++  }
+ 
+-  Future<void> deleteWatchlist(Watchlist watchlist) async {
+-    if (store.watchlists.length <= 1) return;
++  Future<String?> deleteWatchlist(Watchlist watchlist) async {
++    if (store.watchlists.length <= 1) return 'Keep at least one watchlist.';
+     store.watchlists.remove(watchlist);
++    selectedWatchlist.value = 0;
++    await store.changed();
++    return null;
++  }
++
++  Future<void> toggleSymbol(Watchlist watchlist, String symbol) async {
++    if (!watchlist.symbols.remove(symbol)) watchlist.symbols.add(symbol);
++    await store.changed();
++  }
++
++  Future<void> removeSymbol(Watchlist watchlist, String symbol) async {
++    watchlist.symbols.remove(symbol);
++    await store.changed();
++  }
++
++  Future<void> insertSymbol(Watchlist watchlist, int index, String symbol) async {
++    if (watchlist.symbols.contains(symbol)) return;
++    final at = index > watchlist.symbols.length ? watchlist.symbols.length : index;
++    watchlist.symbols.insert(at, symbol);
++    await store.changed();
++  }
++
++  Future<void> reorder(Watchlist watchlist, int oldIndex, int newIndex) async {
++    if (newIndex > oldIndex) newIndex--;
++    final symbol = watchlist.symbols.removeAt(oldIndex);
++    watchlist.symbols.insert(newIndex, symbol);
+     await store.changed();
+   }
+-  @override void onClose() { market.dispose(); super.onClose(); }
++
++  @override
++  void onClose() {
++    market.dispose();
++    super.onClose();
++  }
+ }
+diff -ruN app/trading_app/lib/core/app_colors.dart new/trading_app/lib/core/app_colors.dart
+--- app/trading_app/lib/core/app_colors.dart	2026-12-01 12:26:38.000000000 +0530
++++ new/trading_app/lib/core/app_colors.dart	2026-12-01 14:47:00.383434816 +0530
+@@ -1,14 +1,45 @@
+ import 'package:flutter/material.dart';
+ 
+-/// Central palette for the light Meridian visual language.
++/// Meridian design tokens: a deep ink-navy base with a gold brand accent,
++/// mint/coral market colours and a distinct hue for every stock.
+ abstract final class AppColors {
+-  static const primary = Color(0xFF2855D9);
+-  static const navy = Color(0xFF17213D);
+-  static const canvas = Color(0xFFF6F8FC);
+-  static const surface = Colors.white;
+-  static const textMuted = Color(0xFF71809D);
+-  static const border = Color(0xFFE4E9F2);
+-  static const gain = Color(0xFF0B9D72);
+-  static const loss = Color(0xFFE05252);
+-  static const warning = Color(0xFFF1A63B);
++  // Surfaces
++  static const ink = Color(0xFF080C14);
++  static const surface = Color(0xFF0F1524);
++  static const surfaceHigh = Color(0xFF172036);
++  static const border = Color(0xFF222C47);
++
++  // Text
++  static const textPrimary = Color(0xFFEAF0FF);
++  static const textMuted = Color(0xFF8391B2);
++
++  // Brand + semantic
++  static const gold = Color(0xFFF4B942);
++  static const cyan = Color(0xFF38D0EE);
++  static const indigo = Color(0xFF3B3FD8);
++  static const gain = Color(0xFF1FD6A4);
++  static const loss = Color(0xFFFF5C7C);
++
++  /// Hero cards (wallet, portfolio summary).
++  static const heroGradient = LinearGradient(
++    begin: Alignment.topLeft,
++    end: Alignment.bottomRight,
++    colors: [Color(0xFF2B2FA6), Color(0xFF14527F), Color(0xFF0E6B77)],
++  );
++
++  static const _stockColors = <String, Color>{
++    'RELIANCE': Color(0xFF5B9DFF),
++    'TCS': Color(0xFFB57CFF),
++    'INFY': Color(0xFF2EC4B6),
++    'HDFCBANK': Color(0xFFFF8A5B),
++    'ICICIBANK': Color(0xFFFFB020),
++    'SBIN': Color(0xFF38BDF8),
++    'ITC': Color(0xFF4ADE80),
++    'LT': Color(0xFFF472B6),
++    'BHARTIARTL': Color(0xFFFB7185),
++    'AXISBANK': Color(0xFFC3E84A),
++  };
++
++  /// Every stock gets its own accent so dense lists are easy to scan.
++  static Color stockColor(String symbol) => _stockColors[symbol] ?? cyan;
+ }
+diff -ruN app/trading_app/lib/core/app_styles.dart new/trading_app/lib/core/app_styles.dart
+--- app/trading_app/lib/core/app_styles.dart	2026-12-01 12:26:42.000000000 +0530
++++ new/trading_app/lib/core/app_styles.dart	2026-12-01 14:47:09.227435342 +0530
+@@ -1,8 +1,44 @@
+ import 'package:flutter/material.dart';
+ import 'app_colors.dart';
+ 
++/// Reusable text styles. Numbers use tabular figures so digits do not jiggle
++/// while prices tick.
+ abstract final class AppStyles {
+-  static const price = TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.navy);
+-  static const symbol = TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy);
+-  static const muted = TextStyle(fontSize: 12, color: AppColors.textMuted);
++  static const _tabular = [FontFeature.tabularFigures()];
++
++  static const price = TextStyle(
++    fontWeight: FontWeight.w700,
++    fontSize: 16,
++    color: AppColors.textPrimary,
++    fontFeatures: _tabular,
++  );
++  static const symbol = TextStyle(
++    fontWeight: FontWeight.w800,
++    fontSize: 15,
++    letterSpacing: .3,
++    color: AppColors.textPrimary,
++  );
++  static const caption = TextStyle(
++    fontSize: 11.5,
++    color: AppColors.textMuted,
++    fontFeatures: _tabular,
++  );
++  static const label = TextStyle(
++    fontSize: 11,
++    fontWeight: FontWeight.w700,
++    letterSpacing: 1.4,
++    color: AppColors.textMuted,
++  );
++  static const bigNumber = TextStyle(
++    fontSize: 32,
++    fontWeight: FontWeight.w800,
++    letterSpacing: -.5,
++    color: AppColors.textPrimary,
++    fontFeatures: _tabular,
++  );
++  static const number = TextStyle(
++    fontWeight: FontWeight.w700,
++    color: AppColors.textPrimary,
++    fontFeatures: _tabular,
++  );
+ }
+diff -ruN app/trading_app/lib/core/app_theme.dart new/trading_app/lib/core/app_theme.dart
+--- app/trading_app/lib/core/app_theme.dart	2026-12-01 12:26:46.000000000 +0530
++++ new/trading_app/lib/core/app_theme.dart	2026-12-01 14:47:19.535435955 +0530
+@@ -2,46 +2,136 @@
+ import 'app_colors.dart';
+ 
+ export 'app_colors.dart';
++export 'app_styles.dart';
++export 'money.dart';
+ 
+ abstract final class AppTheme {
+-  static ThemeData build() => ThemeData(
+-        useMaterial3: true,
+-        scaffoldBackgroundColor: AppColors.canvas,
+-        colorScheme: ColorScheme.fromSeed(
+-          seedColor: AppColors.primary,
+-          primary: AppColors.primary,
+-          surface: AppColors.surface,
+-        ),
+-        textTheme: const TextTheme(
+-          headlineSmall: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+-          titleLarge: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
+-          titleMedium: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy),
+-          bodyMedium: TextStyle(color: AppColors.navy),
+-          bodySmall: TextStyle(color: AppColors.textMuted),
+-        ),
+-        cardTheme: CardThemeData(
+-          color: Colors.white,
+-          elevation: 0,
+-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+-          margin: EdgeInsets.zero,
+-        ),
+-        inputDecorationTheme: InputDecorationTheme(
+-          filled: true,
+-          fillColor: const Color(0xFFF8FAFD),
+-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+-        ),
+-      );
+-}
++  static ThemeData build() {
++    const scheme = ColorScheme.dark(
++      primary: AppColors.gold,
++      onPrimary: AppColors.ink,
++      secondary: AppColors.cyan,
++      onSecondary: AppColors.ink,
++      surface: AppColors.surface,
++      onSurface: AppColors.textPrimary,
++      error: AppColors.loss,
++      outline: AppColors.border,
++    );
+ 
+-String money(int paise, {bool signed = false}) {
+-  final sign = paise < 0 ? '-' : (signed && paise > 0 ? '+' : '');
+-  final value = paise.abs();
+-  return '$sign₹${(value / 100).toStringAsFixed(2)}';
+-}
++    final base = ThemeData(brightness: Brightness.dark, useMaterial3: true)
++        .textTheme
++        .apply(
++          bodyColor: AppColors.textPrimary,
++          displayColor: AppColors.textPrimary,
++        );
+ 
+-String percent(int basisPoints, {bool signed = false}) {
+-  final sign = basisPoints < 0 ? '-' : (signed && basisPoints > 0 ? '+' : '');
+-  return '$sign${(basisPoints.abs() / 100).toStringAsFixed(2)}%';
++    OutlineInputBorder outline(Color color, [double width = 1]) =>
++        OutlineInputBorder(
++          borderRadius: BorderRadius.circular(14),
++          borderSide: BorderSide(color: color, width: width),
++        );
++
++    return ThemeData(
++      useMaterial3: true,
++      brightness: Brightness.dark,
++      colorScheme: scheme,
++      scaffoldBackgroundColor: AppColors.ink,
++      textTheme: base.copyWith(
++        headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
++        titleLarge: base.titleLarge?.copyWith(
++          fontWeight: FontWeight.w800,
++          fontSize: 19,
++          letterSpacing: -.2,
++        ),
++        titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w700),
++        bodySmall: base.bodySmall?.copyWith(color: AppColors.textMuted),
++      ),
++      appBarTheme: const AppBarTheme(
++        backgroundColor: AppColors.ink,
++        surfaceTintColor: Colors.transparent,
++        elevation: 0,
++        scrolledUnderElevation: 0,
++        centerTitle: false,
++        titleTextStyle: TextStyle(
++          fontSize: 18,
++          fontWeight: FontWeight.w800,
++          color: AppColors.textPrimary,
++        ),
++      ),
++      dividerTheme: const DividerThemeData(
++        color: AppColors.border,
++        thickness: 1,
++        space: 1,
++      ),
++      navigationBarTheme: NavigationBarThemeData(
++        backgroundColor: AppColors.surface,
++        surfaceTintColor: Colors.transparent,
++        indicatorColor: AppColors.gold.withValues(alpha: .16),
++        height: 68,
++        labelTextStyle: WidgetStateProperty.resolveWith(
++          (states) => TextStyle(
++            fontSize: 12,
++            fontWeight: states.contains(WidgetState.selected)
++                ? FontWeight.w700
++                : FontWeight.w500,
++            color: states.contains(WidgetState.selected)
++                ? AppColors.gold
++                : AppColors.textMuted,
++          ),
++        ),
++        iconTheme: WidgetStateProperty.resolveWith(
++          (states) => IconThemeData(
++            color: states.contains(WidgetState.selected)
++                ? AppColors.gold
++                : AppColors.textMuted,
++          ),
++        ),
++      ),
++      bottomSheetTheme: const BottomSheetThemeData(
++        backgroundColor: AppColors.surface,
++        surfaceTintColor: Colors.transparent,
++        showDragHandle: true,
++        dragHandleColor: AppColors.border,
++        shape: RoundedRectangleBorder(
++          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
++        ),
++      ),
++      dialogTheme: DialogThemeData(
++        backgroundColor: AppColors.surfaceHigh,
++        surfaceTintColor: Colors.transparent,
++        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
++      ),
++      snackBarTheme: SnackBarThemeData(
++        behavior: SnackBarBehavior.floating,
++        backgroundColor: AppColors.surfaceHigh,
++        contentTextStyle: const TextStyle(color: AppColors.textPrimary),
++        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
++      ),
++      inputDecorationTheme: InputDecorationTheme(
++        filled: true,
++        fillColor: AppColors.surfaceHigh,
++        hintStyle: const TextStyle(color: AppColors.textMuted),
++        border: outline(AppColors.border),
++        enabledBorder: outline(AppColors.border),
++        focusedBorder: outline(AppColors.gold, 1.5),
++        errorBorder: outline(AppColors.loss),
++        focusedErrorBorder: outline(AppColors.loss, 1.5),
++      ),
++      filledButtonTheme: FilledButtonThemeData(
++        style: FilledButton.styleFrom(
++          minimumSize: const Size.fromHeight(52),
++          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
++          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
++        ),
++      ),
++      outlinedButtonTheme: OutlinedButtonThemeData(
++        style: OutlinedButton.styleFrom(
++          minimumSize: const Size.fromHeight(48),
++          foregroundColor: AppColors.textPrimary,
++          side: const BorderSide(color: AppColors.border),
++          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
++        ),
++      ),
++    );
++  }
+ }
+diff -ruN app/trading_app/lib/core/money.dart new/trading_app/lib/core/money.dart
+--- app/trading_app/lib/core/money.dart	1970-01-01 05:30:00.000000000 +0530
++++ new/trading_app/lib/core/money.dart	2026-12-01 14:47:05.927435146 +0530
+@@ -0,0 +1,52 @@
++/// Money helpers. Every amount in the app is an integer number of paise
++/// (1 rupee = 100 paise), so no floating point value ever touches a balance,
++/// price, order value or P&L.
++
++/// Integer division rounded half away from zero. [b] must be positive.
++int divRound(int a, int b) {
++  final r = (a.abs() * 2 + b) ~/ (b * 2);
++  return a < 0 ? -r : r;
++}
++
++/// Indian digit grouping for a non-negative whole number: 1234567 -> 12,34,567.
++String groupIndian(int value) {
++  final digits = value.toString();
++  if (digits.length <= 3) return digits;
++  final lastThree = digits.substring(digits.length - 3);
++  var rest = digits.substring(0, digits.length - 3);
++  final parts = <String>[];
++  while (rest.length > 2) {
++    parts.insert(0, rest.substring(rest.length - 2));
++    rest = rest.substring(0, rest.length - 2);
++  }
++  if (rest.isNotEmpty) parts.insert(0, rest);
++  return '${parts.join(',')},$lastThree';
++}
++
++/// Formats paise as rupees, e.g. 12345678 -> ₹1,23,456.78.
++String money(int paise, {bool signed = false}) {
++  final sign = paise < 0 ? '-' : (signed && paise > 0 ? '+' : '');
++  final value = paise.abs();
++  final fraction = (value % 100).toString().padLeft(2, '0');
++  return '$sign₹${groupIndian(value ~/ 100)}.$fraction';
++}
++
++/// Formats basis points (1 bp = 0.01%) as a percentage, e.g. 245 -> 2.45%.
++String percent(int basisPoints, {bool signed = false}) {
++  final sign = basisPoints < 0 ? '-' : (signed && basisPoints > 0 ? '+' : '');
++  final value = basisPoints.abs();
++  return '$sign${value ~/ 100}.${(value % 100).toString().padLeft(2, '0')}%';
++}
++
++const _months = [
++  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
++  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
++];
++
++/// e.g. "1 Dec, 2:42 PM".
++String formatDateTime(DateTime t) {
++  final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
++  final minute = t.minute.toString().padLeft(2, '0');
++  final suffix = t.hour >= 12 ? 'PM' : 'AM';
++  return '${t.day} ${_months[t.month - 1]}, $hour:$minute $suffix';
++}
+diff -ruN app/trading_app/lib/main.dart new/trading_app/lib/main.dart
+--- app/trading_app/lib/main.dart	2026-12-01 13:20:04.000000000 +0530
++++ new/trading_app/lib/main.dart	2026-12-01 14:50:12.543446239 +0530
+@@ -1,4 +1,5 @@
+ import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
+ import 'package:get/get.dart';
+ import 'controllers/app_controller.dart';
+ import 'core/app_theme.dart';
+@@ -7,8 +8,17 @@
+ 
+ /// Application composition root. It wires repositories to controllers and then
+ /// hands control to the view layer.
++///
++/// The feed speed is switched at runtime from the Market screen; the defaults
++/// live in `MarketFeed.normalTps` / `MarketFeed.stressTps`.
+ Future<void> main() async {
+   WidgetsFlutterBinding.ensureInitialized();
++  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
++    statusBarColor: Colors.transparent,
++    statusBarIconBrightness: Brightness.light,
++    systemNavigationBarColor: AppColors.surface,
++    systemNavigationBarIconBrightness: Brightness.light,
++  ));
+   final portfolioStore = await PortfolioStore.open();
+   Get.put(AppController(store: portfolioStore), permanent: true);
+   runApp(const MeridianApp());
+@@ -22,6 +32,7 @@
+         debugShowCheckedModeBanner: false,
+         title: 'Meridian Trade',
+         theme: AppTheme.build(),
++        themeMode: ThemeMode.dark,
+         home: const TradingHome(),
+       );
+ }
+diff -ruN app/trading_app/lib/models/models.dart new/trading_app/lib/models/models.dart
+--- app/trading_app/lib/models/models.dart	2026-12-01 12:07:24.000000000 +0530
++++ new/trading_app/lib/models/models.dart	2026-12-01 14:47:28.631436496 +0530
+@@ -1,10 +1,25 @@
++import '../core/money.dart';
++
++/// A single market snapshot. All prices are integer paise.
+ class Quote {
+-  const Quote({required this.symbol, required this.open, required this.last, required this.previous});
++  const Quote({
++    required this.symbol,
++    required this.open,
++    required this.last,
++    required this.previous,
++  });
++
+   final String symbol;
+   final int open, last, previous;
++
++  /// Change versus the session open, in paise.
+   int get change => last - open;
+-  int get changePercent => open == 0 ? 0 : (change * 10000 ~/ open);
+-  bool get isUp => last >= previous;
++
++  /// Change versus the session open, in basis points (rounded).
++  int get changePercent => open == 0 ? 0 : divRound(change * 10000, open);
++
++  /// 1 = last tick moved up, -1 = down, 0 = unchanged.
++  int get direction => last.compareTo(previous);
+ }
+ 
+ class Watchlist {
+@@ -12,25 +27,98 @@
+   final String id;
+   String name;
+   final List<String> symbols;
++
+   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'symbols': symbols};
+-  factory Watchlist.fromJson(Map<dynamic, dynamic> json) => Watchlist(id: json['id'] as String, name: json['name'] as String, symbols: List<String>.from(json['symbols'] as List));
++
++  factory Watchlist.fromJson(Map<dynamic, dynamic> json) => Watchlist(
++        id: json['id'] as String,
++        name: json['name'] as String,
++        symbols: List<String>.from(json['symbols'] as List),
++      );
+ }
+ 
++/// A position. [invested] is the exact total cost in paise, so the average
++/// price is derived and never accumulates rounding error.
+ class Holding {
+-  Holding({required this.symbol, required this.quantity, required this.averagePrice});
++  Holding({required this.symbol, required this.quantity, required this.invested});
++
+   final String symbol;
+   int quantity;
+-  int averagePrice;
+-  Map<String, dynamic> toJson() => {'symbol': symbol, 'quantity': quantity, 'averagePrice': averagePrice};
+-  factory Holding.fromJson(Map<dynamic, dynamic> json) => Holding(symbol: json['symbol'] as String, quantity: json['quantity'] as int, averagePrice: json['averagePrice'] as int);
++  int invested;
++
++  int get averagePrice => quantity == 0 ? 0 : divRound(invested, quantity);
++  int currentValue(int ltp) => quantity * ltp;
++  int pnl(int ltp) => currentValue(ltp) - invested;
++  int pnlBasisPoints(int ltp) =>
++      invested == 0 ? 0 : divRound(pnl(ltp) * 10000, invested);
++
++  void applyBuy(int qty, int cost) {
++    quantity += qty;
++    invested += cost;
++  }
++
++  /// Sells [qty] shares and removes the proportional share of the cost basis.
++  void applySell(int qty) {
++    final removed = qty == quantity ? invested : divRound(invested * qty, quantity);
++    invested -= removed;
++    quantity -= qty;
++  }
++
++  Map<String, dynamic> toJson() =>
++      {'symbol': symbol, 'quantity': quantity, 'invested': invested};
++
++  factory Holding.fromJson(Map<dynamic, dynamic> json) {
++    final quantity = json['quantity'] as int;
++    // Older saves stored `averagePrice`; keep them readable.
++    final invested = json['invested'] as int? ??
++        (json['averagePrice'] as int) * quantity;
++    return Holding(
++      symbol: json['symbol'] as String,
++      quantity: quantity,
++      invested: invested,
++    );
++  }
+ }
+ 
+ class Order {
+-  Order({required this.symbol, required this.quantity, required this.price, required this.isBuy, required this.time});
++  Order({
++    required this.symbol,
++    required this.quantity,
++    required this.price,
++    required this.isBuy,
++    required this.time,
++  });
++
+   final String symbol;
+   final int quantity, price;
+   final bool isBuy;
+   final DateTime time;
+-  Map<String, dynamic> toJson() => {'symbol': symbol, 'quantity': quantity, 'price': price, 'isBuy': isBuy, 'time': time.toIso8601String()};
+-  factory Order.fromJson(Map<dynamic, dynamic> json) => Order(symbol: json['symbol'] as String, quantity: json['quantity'] as int, price: json['price'] as int, isBuy: json['isBuy'] as bool, time: DateTime.parse(json['time'] as String));
++
++  int get value => quantity * price;
++
++  Map<String, dynamic> toJson() => {
++        'symbol': symbol,
++        'quantity': quantity,
++        'price': price,
++        'isBuy': isBuy,
++        'time': time.toIso8601String(),
++      };
++
++  factory Order.fromJson(Map<dynamic, dynamic> json) => Order(
++        symbol: json['symbol'] as String,
++        quantity: json['quantity'] as int,
++        price: json['price'] as int,
++        isBuy: json['isBuy'] as bool,
++        time: DateTime.parse(json['time'] as String),
++      );
+ }
++
++/// Outcome of trying to place an order: either [order] or [error] is set.
++class OrderResult {
++  const OrderResult.success(Order this.order) : error = null;
++  const OrderResult.failure(String this.error) : order = null;
++  final Order? order;
++  final String? error;
++}
++
++enum HoldingSort { pnl, symbol, value }
+diff -ruN app/trading_app/lib/services/market_feed.dart new/trading_app/lib/services/market_feed.dart
+--- app/trading_app/lib/services/market_feed.dart	2026-12-01 12:22:24.000000000 +0530
++++ new/trading_app/lib/services/market_feed.dart	2026-12-01 14:47:37.323437012 +0530
+@@ -3,41 +3,111 @@
+ import 'package:flutter/foundation.dart';
+ import '../models/models.dart';
+ 
+-/// The only price source used by all screens. Integers represent paise, avoiding
+-/// floating point rounding errors in every calculation.
++/// The only price source used by all screens. Prices are integer paise, so no
++/// floating point rounding ever reaches a calculation.
++///
++/// Every symbol owns a [ValueNotifier], so a tick rebuilds only the widgets
++/// bound to that symbol. Ticks are produced on a fixed 50 ms cadence; the rate
++/// is [ticksPerSecond] (overall, across all symbols) and can be changed at
++/// runtime, e.g. from the stress-test switch on the Market screen.
+ class MarketFeed {
+-  MarketFeed() {
++  MarketFeed({int initialTicksPerSecond = normalTps})
++      : ticksPerSecond = ValueNotifier(initialTicksPerSecond) {
+     for (final entry in _opening.entries) {
+-      quotes[entry.key] = ValueNotifier(Quote(symbol: entry.key, open: entry.value, last: entry.value, previous: entry.value));
++      quotes[entry.key] = ValueNotifier(Quote(
++        symbol: entry.key,
++        open: entry.value,
++        last: entry.value,
++        previous: entry.value,
++      ));
++      history[entry.key] = [entry.value];
+     }
+-    _timer = Timer.periodic(tickInterval, (_) => _tick());
++    _timer = Timer.periodic(_pumpInterval, (_) => _pump());
+   }
+ 
+-  static const tickInterval = Duration(milliseconds: 350);
+-  static const symbols = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'SBIN', 'ITC', 'LT', 'BHARTIARTL', 'AXISBANK'];
+-  static const _opening = {'RELIANCE': 286450, 'TCS': 412870, 'INFY': 182640, 'HDFCBANK': 171560, 'ICICIBANK': 128975, 'SBIN': 77240, 'ITC': 43210, 'LT': 364280, 'BHARTIARTL': 163520, 'AXISBANK': 109840};
++  /// ~1.2 ticks per stock per second.
++  static const normalTps = 12;
++
++  /// 8 ticks per stock per second (80 overall) for stress testing.
++  static const stressTps = 80;
++
++  static const historyLength = 48;
++  static const _pumpInterval = Duration(milliseconds: 50);
++
++  static const symbols = [
++    'RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK',
++    'SBIN', 'ITC', 'LT', 'BHARTIARTL', 'AXISBANK',
++  ];
++  static const _opening = {
++    'RELIANCE': 286450,
++    'TCS': 412870,
++    'INFY': 182640,
++    'HDFCBANK': 171560,
++    'ICICIBANK': 128975,
++    'SBIN': 77240,
++    'ITC': 43210,
++    'LT': 364280,
++    'BHARTIARTL': 163520,
++    'AXISBANK': 109840,
++  };
++
+   final Random _random = Random();
+   final Map<String, ValueNotifier<Quote>> quotes = {};
++
++  /// Recent last-prices per symbol, used for sparklines.
++  final Map<String, List<int>> history = {};
++
++  /// Overall ticks per second. Change it to speed up or slow down the feed.
++  final ValueNotifier<int> ticksPerSecond;
++
++  /// Bumped at most once per pump (<= 20 times a second), never per tick.
++  /// Used where something depends on *all* prices, e.g. holdings sort order.
+   final ValueNotifier<int> revision = ValueNotifier(0);
++
+   late final Timer _timer;
++  double _carry = 0;
+ 
+-  void _tick() {
+-    // Two independent symbols per pass create a busy but natural-looking tape.
+-    for (var i = 0; i < 2; i++) {
+-      final symbol = symbols[_random.nextInt(symbols.length)];
+-      final old = quotes[symbol]!.value;
+-      final delta = (_random.nextInt(181) - 90)
+-          .clamp(-old.last ~/ 100, old.last ~/ 100)
+-          .toInt();
+-      quotes[symbol]!.value = Quote(
+-        symbol: symbol,
+-        open: old.open,
+-        previous: old.last,
+-        last: (old.last + delta).clamp(100, 99999999).toInt(),
+-      );
++  void _pump() {
++    _carry += ticksPerSecond.value * _pumpInterval.inMilliseconds / 1000;
++    final count = _carry.floor();
++    if (count == 0) return;
++    _carry -= count;
++    for (var i = 0; i < count; i++) {
++      _tick();
+     }
+     revision.value++;
+   }
+ 
+-  void dispose() { _timer.cancel(); for (final quote in quotes.values) { quote.dispose(); } revision.dispose(); }
++  void _tick() {
++    final symbol = symbols[_random.nextInt(symbols.length)];
++    final notifier = quotes[symbol]!;
++    final old = notifier.value;
++
++    // Random walk of +/-0.12% with a gentle pull back towards the open so
++    // prices stay believable over long sessions.
++    final bps = _random.nextInt(25) - 12;
++    var delta = old.last * bps ~/ 10000;
++    delta += (old.open - old.last) ~/ 500;
++    if (delta == 0) delta = _random.nextBool() ? 1 : -1;
++
++    final last = max(100, old.last + delta);
++    notifier.value = Quote(
++      symbol: symbol,
++      open: old.open,
++      previous: old.last,
++      last: last,
++    );
++
++    final prices = history[symbol]!..add(last);
++    if (prices.length > historyLength) prices.removeAt(0);
++  }
++
++  void dispose() {
++    _timer.cancel();
++    for (final quote in quotes.values) {
++      quote.dispose();
++    }
++    ticksPerSecond.dispose();
++    revision.dispose();
++  }
+ }
+diff -ruN app/trading_app/lib/services/order_validator.dart new/trading_app/lib/services/order_validator.dart
+--- app/trading_app/lib/services/order_validator.dart	1970-01-01 05:30:00.000000000 +0530
++++ new/trading_app/lib/services/order_validator.dart	2026-12-01 14:47:41.967437288 +0530
+@@ -0,0 +1,62 @@
++import '../core/money.dart';
++
++/// Result of validating an order ticket. [quantity] is set whenever the text
++/// parsed to a usable whole number, even if a balance/holding check failed, so
++/// the UI can still show a projected order value.
++class OrderCheck {
++  const OrderCheck({this.quantity, this.error});
++  final int? quantity;
++  final String? error;
++  bool get isValid => error == null && quantity != null;
++}
++
++abstract final class OrderValidator {
++  static const maxQuantity = 100000;
++
++  static OrderCheck check({
++    required String input,
++    required bool isBuy,
++    required int price,
++    required int balance,
++    required int held,
++  }) {
++    final text = input.trim();
++    if (text.isEmpty) return const OrderCheck(error: 'Enter a quantity.');
++    if (text.contains('-')) {
++      return const OrderCheck(error: 'Quantity cannot be negative.');
++    }
++    if (text.contains('.') || text.contains(',')) {
++      return const OrderCheck(error: 'Only whole shares are allowed, no decimals.');
++    }
++    final quantity = int.tryParse(text);
++    if (quantity == null) {
++      return const OrderCheck(error: 'Enter a valid whole number.');
++    }
++    if (quantity == 0) {
++      return const OrderCheck(error: 'Quantity must be greater than zero.');
++    }
++    if (quantity > maxQuantity) {
++      return OrderCheck(
++        error: 'Maximum ${groupIndian(maxQuantity)} shares per order.',
++      );
++    }
++
++    if (isBuy) {
++      final value = quantity * price;
++      if (value > balance) {
++        return OrderCheck(
++          quantity: quantity,
++          error: 'Order value ${money(value)} exceeds your balance of ${money(balance)}.',
++        );
++      }
++    } else if (quantity > held) {
++      return OrderCheck(
++        quantity: quantity,
++        error: held == 0
++            ? 'You do not hold any shares of this stock.'
++            : 'You only hold $held share${held == 1 ? '' : 's'}.',
++      );
++    }
++    return OrderCheck(quantity: quantity);
++  }
++}
+diff -ruN app/trading_app/lib/services/portfolio_store.dart new/trading_app/lib/services/portfolio_store.dart
+--- app/trading_app/lib/services/portfolio_store.dart	2026-12-01 12:07:50.000000000 +0530
++++ new/trading_app/lib/services/portfolio_store.dart	2026-12-01 14:47:50.823437815 +0530
+@@ -3,10 +3,14 @@
+ import 'package:hive_flutter/hive_flutter.dart';
+ import '../models/models.dart';
+ 
++/// Wallet, watchlists, holdings and order history, persisted in Hive.
+ class PortfolioStore extends ChangeNotifier {
+   PortfolioStore._(this._box);
+   final Box<String> _box;
+-  int balance = 10000000;
++
++  static const startingBalance = 10000000; // INR 1,00,000.00 in paise
++
++  int balance = startingBalance;
+   final List<Watchlist> watchlists = [];
+   final Map<String, Holding> holdings = {};
+   final List<Order> orders = [];
+@@ -18,33 +22,125 @@
+     return store;
+   }
+ 
++  void _seedDefaults() {
++    watchlists.add(Watchlist(
++      id: 'core',
++      name: 'Core Watchlist',
++      symbols: ['RELIANCE', 'TCS', 'INFY'],
++    ));
++  }
++
+   void _restore() {
+     final raw = _box.get('state');
+-    if (raw == null) { watchlists.add(Watchlist(id: 'core', name: 'Core Watchlist', symbols: ['RELIANCE', 'TCS', 'INFY'])); return; }
+-    final state = jsonDecode(raw) as Map<String, dynamic>;
+-    balance = state['balance'] as int;
+-    watchlists.addAll((state['watchlists'] as List).map((e) => Watchlist.fromJson(e as Map<String, dynamic>)));
+-    for (final item in state['holdings'] as List) { final holding = Holding.fromJson(item as Map<String, dynamic>); holdings[holding.symbol] = holding; }
+-    orders.addAll((state['orders'] as List).map((e) => Order.fromJson(e as Map<String, dynamic>)));
++    if (raw == null) {
++      _seedDefaults();
++      return;
++    }
++    try {
++      final state = jsonDecode(raw) as Map<String, dynamic>;
++      final restoredBalance = state['balance'] as int;
++      final restoredLists = (state['watchlists'] as List)
++          .map((e) => Watchlist.fromJson(e as Map<String, dynamic>))
++          .toList();
++      final restoredHoldings = (state['holdings'] as List)
++          .map((e) => Holding.fromJson(e as Map<String, dynamic>));
++      final restoredOrders = (state['orders'] as List)
++          .map((e) => Order.fromJson(e as Map<String, dynamic>))
++          .toList();
++
++      balance = restoredBalance;
++      watchlists.addAll(restoredLists);
++      for (final holding in restoredHoldings) {
++        holdings[holding.symbol] = holding;
++      }
++      orders.addAll(restoredOrders);
++      if (watchlists.isEmpty) _seedDefaults();
++    } catch (error) {
++      // A corrupted save must never brick the app: start clean instead.
++      debugPrint('Could not restore saved state, starting fresh: $error');
++      balance = startingBalance;
++      watchlists.clear();
++      holdings.clear();
++      orders.clear();
++      _seedDefaults();
++    }
++  }
++
++  Future<void> _save() async {
++    try {
++      await _box.put(
++        'state',
++        jsonEncode({
++          'balance': balance,
++          'watchlists': watchlists.map((e) => e.toJson()).toList(),
++          'holdings': holdings.values.map((e) => e.toJson()).toList(),
++          'orders': orders.map((e) => e.toJson()).toList(),
++        }),
++      );
++    } catch (error) {
++      debugPrint('Could not persist state: $error');
++    }
++  }
++
++  /// Call after mutating anything: notifies the UI first, then persists.
++  Future<void> changed() async {
++    notifyListeners();
++    await _save();
+   }
+ 
+-  Future<void> _save() => _box.put('state', jsonEncode({'balance': balance, 'watchlists': watchlists.map((e) => e.toJson()).toList(), 'holdings': holdings.values.map((e) => e.toJson()).toList(), 'orders': orders.map((e) => e.toJson()).toList()}));
+-  Future<void> changed() async { notifyListeners(); await _save(); }
+-  Future<void> reset() async { balance = 10000000; watchlists..clear()..add(Watchlist(id: 'core', name: 'Core Watchlist', symbols: ['RELIANCE', 'TCS', 'INFY'])); holdings.clear(); orders.clear(); await changed(); }
++  Future<void> reset() async {
++    balance = startingBalance;
++    watchlists.clear();
++    _seedDefaults();
++    holdings.clear();
++    orders.clear();
++    await changed();
++  }
+ 
+-  Future<String?> execute({required String symbol, required int quantity, required int price, required bool isBuy}) async {
+-    final cost = quantity * price;
++  /// Executes a simulated market order at [price] (paise per share).
++  Future<OrderResult> execute({
++    required String symbol,
++    required int quantity,
++    required int price,
++    required bool isBuy,
++  }) async {
++    if (quantity <= 0) {
++      return const OrderResult.failure('Quantity must be greater than zero.');
++    }
++    final value = quantity * price;
+     final holding = holdings[symbol];
+-    if (isBuy && cost > balance) return 'Insufficient available balance.';
+-    if (!isBuy && (holding == null || quantity > holding.quantity)) return 'You do not hold enough shares to sell this quantity.';
++
+     if (isBuy) {
+-      balance -= cost;
+-      if (holding == null) { holdings[symbol] = Holding(symbol: symbol, quantity: quantity, averagePrice: price); }
+-      else { holding.averagePrice = ((holding.averagePrice * holding.quantity) + cost) ~/ (holding.quantity + quantity); holding.quantity += quantity; }
++      if (value > balance) {
++        return const OrderResult.failure('Insufficient available balance.');
++      }
++      balance -= value;
++      if (holding == null) {
++        holdings[symbol] =
++            Holding(symbol: symbol, quantity: quantity, invested: value);
++      } else {
++        holding.applyBuy(quantity, value);
++      }
+     } else {
+-      balance += cost; holding!.quantity -= quantity; if (holding.quantity == 0) holdings.remove(symbol);
++      if (holding == null || quantity > holding.quantity) {
++        return const OrderResult.failure(
++          'You do not hold enough shares to sell this quantity.',
++        );
++      }
++      balance += value;
++      holding.applySell(quantity);
++      if (holding.quantity == 0) holdings.remove(symbol);
+     }
+-    orders.insert(0, Order(symbol: symbol, quantity: quantity, price: price, isBuy: isBuy, time: DateTime.now()));
+-    await changed(); return null;
++
++    final order = Order(
++      symbol: symbol,
++      quantity: quantity,
++      price: price,
++      isBuy: isBuy,
++      time: DateTime.now(),
++    );
++    orders.insert(0, order);
++    await changed();
++    return OrderResult.success(order);
+   }
+ }
+diff -ruN app/trading_app/lib/views/holdings_view.dart new/trading_app/lib/views/holdings_view.dart
+--- app/trading_app/lib/views/holdings_view.dart	1970-01-01 05:30:00.000000000 +0530
++++ new/trading_app/lib/views/holdings_view.dart	2026-12-01 14:49:34.335443968 +0530
+@@ -0,0 +1,289 @@
++import 'package:flutter/foundation.dart' show listEquals;
++import 'package:flutter/material.dart';
++import 'package:get/get.dart';
++
++import '../controllers/app_controller.dart';
++import '../core/app_theme.dart';
++import '../models/models.dart';
++import '../widgets/trade_widgets.dart';
++import 'market_view.dart' show openTicket;
++
++/// Portfolio with live P&L.
++///
++/// Rebuild strategy (nothing rebuilds per tick except what really changed):
++///  * every row listens to its own symbol's quote,
++///  * the summary listens to the quotes of the held symbols only,
++///  * the list order is recomputed on the feed's throttled `revision` and the
++///    screen is rebuilt only if the order actually changed.
++class HoldingsView extends StatefulWidget {
++  const HoldingsView({super.key, required this.app});
++  final AppController app;
++
++  @override
++  State<HoldingsView> createState() => _HoldingsViewState();
++}
++
++class _HoldingsViewState extends State<HoldingsView> {
++  AppController get app => widget.app;
++  List<String> _order = const [];
++
++  @override
++  void initState() {
++    super.initState();
++    app.market.revision.addListener(_onRevision);
++  }
++
++  @override
++  void dispose() {
++    app.market.revision.removeListener(_onRevision);
++    super.dispose();
++  }
++
++  void _onRevision() {
++    final next = _computeOrder();
++    if (!listEquals(next, _order)) setState(() => _order = next);
++  }
++
++  List<String> _computeOrder() {
++    final sort = app.holdingSort.value;
++    final items = app.store.holdings.values.toList();
++    int ltp(Holding h) => app.ltp(h.symbol);
++    items.sort((a, b) {
++      final primary = switch (sort) {
++        HoldingSort.symbol => a.symbol.compareTo(b.symbol),
++        HoldingSort.value =>
++          b.currentValue(ltp(b)).compareTo(a.currentValue(ltp(a))),
++        HoldingSort.pnl => b.pnl(ltp(b)).compareTo(a.pnl(ltp(a))),
++      };
++      // Stable tie-break so equal rows never jitter.
++      return primary != 0 ? primary : a.symbol.compareTo(b.symbol);
++    });
++    return [for (final h in items) h.symbol];
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return Obx(() {
++      final sort = app.holdingSort.value; // subscribes Obx
++      return ListenableBuilder(
++        listenable: app.store,
++        builder: (context, _) {
++          _order = _computeOrder();
++          final symbols = _order;
++          return ListView(
++            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
++            children: [
++              _Summary(app: app, symbols: symbols),
++              const SizedBox(height: 22),
++              Row(children: [
++                Text('Your holdings', style: Theme.of(context).textTheme.titleLarge),
++                const Spacer(),
++                for (final option in HoldingSort.values) ...[
++                  _SortChip(
++                    label: switch (option) {
++                      HoldingSort.pnl => 'P&L',
++                      HoldingSort.symbol => 'Symbol',
++                      HoldingSort.value => 'Value',
++                    },
++                    selected: option == sort,
++                    onTap: () => app.holdingSort.value = option,
++                  ),
++                  if (option != HoldingSort.values.last) const SizedBox(width: 6),
++                ],
++              ]),
++              const SizedBox(height: 12),
++              if (symbols.isEmpty)
++                const AppCard(
++                  child: EmptyState(
++                    icon: Icons.pie_chart_outline_rounded,
++                    title: 'No holdings yet',
++                    message:
++                        'Place your first market order from Watchlists or Market.',
++                  ),
++                )
++              else
++                AppCard(
++                  padding: EdgeInsets.zero,
++                  child: Column(children: [
++                    for (var i = 0; i < symbols.length; i++) ...[
++                      if (i > 0) const Divider(),
++                      _HoldingTile(
++                        key: ValueKey(symbols[i]),
++                        app: app,
++                        symbol: symbols[i],
++                        onTap: () => openTicket(context, app, symbols[i]),
++                      ),
++                    ],
++                  ]),
++                ),
++            ],
++          );
++        },
++      );
++    });
++  }
++}
++
++class _Summary extends StatelessWidget {
++  const _Summary({required this.app, required this.symbols});
++  final AppController app;
++  final List<String> symbols;
++
++  @override
++  Widget build(BuildContext context) {
++    return AppCard(
++      gradient: AppColors.heroGradient,
++      padding: const EdgeInsets.all(20),
++      child: ListenableBuilder(
++        listenable: Listenable.merge([
++          for (final s in symbols) app.market.quotes[s]!,
++        ]),
++        builder: (_, __) {
++          var invested = 0, current = 0;
++          for (final s in symbols) {
++            final holding = app.store.holdings[s]!;
++            invested += holding.invested;
++            current += holding.currentValue(app.ltp(s));
++          }
++          final pnl = current - invested;
++          final basisPoints = invested == 0 ? 0 : divRound(pnl * 10000, invested);
++          final color = pnl > 0
++              ? AppColors.gain
++              : pnl < 0
++                  ? AppColors.loss
++                  : AppColors.textPrimary;
++
++          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++            const Text('TOTAL P&L', style: AppStyles.label),
++            const SizedBox(height: 8),
++            FittedBox(
++              fit: BoxFit.scaleDown,
++              alignment: Alignment.centerLeft,
++              child: Text(
++                money(pnl, signed: true),
++                style: AppStyles.bigNumber.copyWith(color: color),
++              ),
++            ),
++            const SizedBox(height: 8),
++            Container(
++              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
++              decoration: BoxDecoration(
++                color: Colors.black.withValues(alpha: .25),
++                borderRadius: BorderRadius.circular(20),
++              ),
++              child: Text(
++                '${pnl >= 0 ? '▲' : '▼'} ${percent(basisPoints, signed: true)}',
++                style: TextStyle(
++                  color: color,
++                  fontWeight: FontWeight.w800,
++                  fontSize: 13,
++                ),
++              ),
++            ),
++            const SizedBox(height: 18),
++            Row(children: [
++              Expanded(child: _stat('INVESTED', money(invested))),
++              Expanded(child: _stat('CURRENT VALUE', money(current))),
++            ]),
++          ]);
++        },
++      ),
++    );
++  }
++
++  Widget _stat(String label, String value) => Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Text(label, style: AppStyles.label),
++          const SizedBox(height: 4),
++          FittedBox(
++            fit: BoxFit.scaleDown,
++            alignment: Alignment.centerLeft,
++            child: Text(value, style: AppStyles.number.copyWith(fontSize: 16)),
++          ),
++        ],
++      );
++}
++
++class _SortChip extends StatelessWidget {
++  const _SortChip({required this.label, required this.selected, required this.onTap});
++  final String label;
++  final bool selected;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) => GestureDetector(
++        onTap: onTap,
++        child: AnimatedContainer(
++          duration: const Duration(milliseconds: 160),
++          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
++          decoration: BoxDecoration(
++            color: selected ? AppColors.gold : AppColors.surface,
++            borderRadius: BorderRadius.circular(18),
++            border: Border.all(color: selected ? AppColors.gold : AppColors.border),
++          ),
++          child: Text(
++            label,
++            style: TextStyle(
++              fontSize: 12,
++              fontWeight: FontWeight.w800,
++              color: selected ? AppColors.ink : AppColors.textMuted,
++            ),
++          ),
++        ),
++      );
++}
++
++/// One holding row. Listens only to its own quote.
++class _HoldingTile extends StatelessWidget {
++  const _HoldingTile({
++    super.key,
++    required this.app,
++    required this.symbol,
++    required this.onTap,
++  });
++  final AppController app;
++  final String symbol;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) {
++    return ValueListenableBuilder<Quote>(
++      valueListenable: app.market.quotes[symbol]!,
++      builder: (context, quote, _) {
++        final holding = app.store.holdings[symbol];
++        if (holding == null) return const SizedBox.shrink();
++        final pnl = holding.pnl(quote.last);
++        return InkWell(
++          onTap: onTap,
++          child: Padding(
++            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
++            child: Row(children: [
++              StockBadge(symbol: symbol),
++              const SizedBox(width: 12),
++              Expanded(
++                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++                  Text(symbol, style: AppStyles.symbol),
++                  const SizedBox(height: 3),
++                  Text(
++                    'Qty ${holding.quantity} · Avg ${money(holding.averagePrice)}',
++                    maxLines: 1,
++                    overflow: TextOverflow.ellipsis,
++                    style: AppStyles.caption,
++                  ),
++                  const SizedBox(height: 1),
++                  Text('LTP ${money(quote.last)}', style: AppStyles.caption),
++                ]),
++              ),
++              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
++                Text(money(holding.currentValue(quote.last)), style: AppStyles.price),
++                const SizedBox(height: 3),
++                DeltaText(change: pnl, basisPoints: holding.pnlBasisPoints(quote.last)),
++              ]),
++            ]),
++          ),
++        );
++      },
++    );
++  }
++}
+diff -ruN app/trading_app/lib/views/market_view.dart new/trading_app/lib/views/market_view.dart
+--- app/trading_app/lib/views/market_view.dart	1970-01-01 05:30:00.000000000 +0530
++++ new/trading_app/lib/views/market_view.dart	2026-12-01 14:48:41.419440822 +0530
+@@ -0,0 +1,124 @@
++import 'package:flutter/material.dart';
++
++import '../controllers/app_controller.dart';
++import '../core/app_theme.dart';
++import '../services/market_feed.dart';
++import '../widgets/trade_widgets.dart';
++import 'ticket_view.dart';
++
++void openTicket(BuildContext context, AppController app, String symbol) {
++  Navigator.of(context).push(
++    MaterialPageRoute(builder: (_) => TicketView(symbol: symbol, app: app)),
++  );
++}
++
++/// Live overview of all 10 stocks plus the wallet and feed-speed switch.
++class MarketView extends StatelessWidget {
++  const MarketView({super.key, required this.app});
++  final AppController app;
++
++  @override
++  Widget build(BuildContext context) {
++    final rows = <Widget>[];
++    for (var i = 0; i < MarketFeed.symbols.length; i++) {
++      final symbol = MarketFeed.symbols[i];
++      if (i > 0) rows.add(const Divider());
++      rows.add(QuoteTile(
++        key: ValueKey(symbol),
++        symbol: symbol,
++        quote: app.market.quotes[symbol]!,
++        history: app.market.history[symbol]!,
++        onTap: () => openTicket(context, app, symbol),
++      ));
++    }
++
++    return ListView(
++      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
++      children: [
++        _WalletHero(app: app),
++        const SizedBox(height: 22),
++        Text('Live market', style: Theme.of(context).textTheme.titleLarge),
++        const SizedBox(height: 4),
++        const Text('10 NSE equities · simulated feed', style: AppStyles.caption),
++        const SizedBox(height: 12),
++        AppCard(padding: EdgeInsets.zero, child: Column(children: rows)),
++      ],
++    );
++  }
++}
++
++class _WalletHero extends StatelessWidget {
++  const _WalletHero({required this.app});
++  final AppController app;
++
++  @override
++  Widget build(BuildContext context) {
++    return AppCard(
++      gradient: AppColors.heroGradient,
++      padding: const EdgeInsets.all(20),
++      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++        Row(children: [
++          const Text('AVAILABLE CASH', style: AppStyles.label),
++          const Spacer(),
++          LivePill(feed: app.market),
++        ]),
++        const SizedBox(height: 10),
++        ListenableBuilder(
++          listenable: app.store,
++          builder: (_, __) => FittedBox(
++            fit: BoxFit.scaleDown,
++            alignment: Alignment.centerLeft,
++            child: Text(money(app.store.balance), style: AppStyles.bigNumber),
++          ),
++        ),
++        const SizedBox(height: 18),
++        const Text('FEED SPEED', style: AppStyles.label),
++        const SizedBox(height: 8),
++        ValueListenableBuilder<int>(
++          valueListenable: app.market.ticksPerSecond,
++          builder: (_, tps, __) => Row(children: [
++            _SpeedChip(
++              label: 'Normal · ${MarketFeed.normalTps}/s',
++              selected: tps == MarketFeed.normalTps,
++              onTap: () => app.market.ticksPerSecond.value = MarketFeed.normalTps,
++            ),
++            const SizedBox(width: 8),
++            _SpeedChip(
++              label: 'Stress · ${MarketFeed.stressTps}/s',
++              selected: tps == MarketFeed.stressTps,
++              onTap: () => app.market.ticksPerSecond.value = MarketFeed.stressTps,
++            ),
++          ]),
++        ),
++      ]),
++    );
++  }
++}
++
++class _SpeedChip extends StatelessWidget {
++  const _SpeedChip({required this.label, required this.selected, required this.onTap});
++  final String label;
++  final bool selected;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) => GestureDetector(
++        onTap: onTap,
++        child: AnimatedContainer(
++          duration: const Duration(milliseconds: 180),
++          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
++          decoration: BoxDecoration(
++            color: selected ? AppColors.gold : Colors.black.withValues(alpha: .25),
++            borderRadius: BorderRadius.circular(20),
++          ),
++          child: Text(
++            label,
++            style: TextStyle(
++              fontSize: 12.5,
++              fontWeight: FontWeight.w800,
++              color: selected ? AppColors.ink : AppColors.textPrimary,
++            ),
++          ),
++        ),
++      );
++}
+diff -ruN app/trading_app/lib/views/orders_view.dart new/trading_app/lib/views/orders_view.dart
+--- app/trading_app/lib/views/orders_view.dart	1970-01-01 05:30:00.000000000 +0530
++++ new/trading_app/lib/views/orders_view.dart	2026-12-01 14:49:40.077257139 +0530
+@@ -0,0 +1,88 @@
++import 'package:flutter/material.dart';
++
++import '../controllers/app_controller.dart';
++import '../core/app_theme.dart';
++import '../models/models.dart';
++import '../widgets/trade_widgets.dart';
++
++/// Persisted order history, newest first.
++class OrdersView extends StatelessWidget {
++  const OrdersView({super.key, required this.app});
++  final AppController app;
++
++  @override
++  Widget build(BuildContext context) {
++    return Scaffold(
++      appBar: AppBar(title: const Text('Order history')),
++      body: SafeArea(
++        child: ListenableBuilder(
++          listenable: app.store,
++          builder: (context, _) {
++            final orders = app.store.orders;
++            if (orders.isEmpty) {
++              return const EmptyState(
++                icon: Icons.receipt_long_outlined,
++                title: 'No orders yet',
++                message: 'Executed buy and sell orders will appear here.',
++              );
++            }
++            return ListView.separated(
++              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
++              itemCount: orders.length,
++              separatorBuilder: (_, __) => const SizedBox(height: 10),
++              itemBuilder: (_, i) => _OrderCard(order: orders[i]),
++            );
++          },
++        ),
++      ),
++    );
++  }
++}
++
++class _OrderCard extends StatelessWidget {
++  const _OrderCard({required this.order});
++  final Order order;
++
++  @override
++  Widget build(BuildContext context) {
++    final color = order.isBuy ? AppColors.gain : AppColors.loss;
++    return AppCard(
++      padding: const EdgeInsets.all(14),
++      child: Row(children: [
++        StockBadge(symbol: order.symbol),
++        const SizedBox(width: 12),
++        Expanded(
++          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++            Row(children: [
++              Text(order.symbol, style: AppStyles.symbol),
++              const SizedBox(width: 8),
++              Container(
++                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
++                decoration: BoxDecoration(
++                  color: color.withValues(alpha: .15),
++                  borderRadius: BorderRadius.circular(6),
++                ),
++                child: Text(
++                  order.isBuy ? 'BUY' : 'SELL',
++                  style: TextStyle(
++                    color: color,
++                    fontSize: 10.5,
++                    fontWeight: FontWeight.w800,
++                    letterSpacing: .8,
++                  ),
++                ),
++              ),
++            ]),
++            const SizedBox(height: 3),
++            Text(formatDateTime(order.time), style: AppStyles.caption),
++          ]),
++        ),
++        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
++          Text(money(order.value), style: AppStyles.price),
++          const SizedBox(height: 3),
++          Text('${order.quantity} × ${money(order.price)}', style: AppStyles.caption),
++        ]),
++      ]),
++    );
++  }
++}
+diff -ruN app/trading_app/lib/views/ticket_view.dart new/trading_app/lib/views/ticket_view.dart
+--- app/trading_app/lib/views/ticket_view.dart	2026-12-01 13:33:34.000000000 +0530
++++ new/trading_app/lib/views/ticket_view.dart	2026-12-01 14:50:08.923446024 +0530
+@@ -1,12 +1,15 @@
+ import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
++import 'package:get/get.dart';
+ 
+ import '../controllers/app_controller.dart';
+ import '../core/app_theme.dart';
++import '../models/models.dart';
++import '../services/order_validator.dart';
+ import '../widgets/trade_widgets.dart';
+ 
+ class TicketView extends StatefulWidget {
+   const TicketView({super.key, required this.symbol, required this.app});
+-
+   final String symbol;
+   final AppController app;
+ 
+@@ -15,43 +18,88 @@
+ }
+ 
+ class _TicketViewState extends State<TicketView> {
+-  final TextEditingController _quantityController = TextEditingController(text: '1');
++  final TextEditingController _quantity = TextEditingController(text: '1');
+   bool _isBuy = true;
+-  String? _validationError;
++  bool _submitting = false;
++  String? _submitError;
++
++  AppController get app => widget.app;
+ 
+   @override
+   void dispose() {
+-    _quantityController.dispose();
++    _quantity.dispose();
+     super.dispose();
+   }
+ 
+-  Future<void> _submitOrder(int price) async {
+-    final quantity = int.tryParse(_quantityController.text.trim());
+-    if (quantity == null || quantity <= 0) {
+-      setState(() => _validationError = 'Enter a whole quantity greater than zero.');
++  int get _held => app.store.holdings[widget.symbol]?.quantity ?? 0;
++
++  OrderCheck _check(int price) => OrderValidator.check(
++        input: _quantity.text,
++        isBuy: _isBuy,
++        price: price,
++        balance: app.store.balance,
++        held: _held,
++      );
++
++  void _setQuantity(int value) => setState(() {
++        _quantity.text = '$value';
++        _quantity.selection = TextSelection.collapsed(offset: _quantity.text.length);
++        _submitError = null;
++      });
++
++  void _step(int delta) {
++    final current = int.tryParse(_quantity.text.trim()) ?? 0;
++    final next = current + delta;
++    if (next >= 1 && next <= OrderValidator.maxQuantity) _setQuantity(next);
++  }
++
++  Future<void> _submit() async {
++    if (_submitting) return;
++    // Re-validate against the price at the moment of submission.
++    final check = _check(app.ltp(widget.symbol));
++    if (!check.isValid) {
++      setState(() => _submitError = check.error);
+       return;
+     }
+-
+-    final error = await widget.app.placeOrder(symbol: widget.symbol, quantity: quantity, price: price, isBuy: _isBuy);
++    setState(() {
++      _submitting = true;
++      _submitError = null;
++    });
++    final result = await app.placeOrder(
++      symbol: widget.symbol,
++      quantity: check.quantity!,
++      isBuy: _isBuy,
++    );
+     if (!mounted) return;
+-    if (error != null) {
+-      setState(() => _validationError = error);
++    final order = result.order;
++    if (order == null) {
++      setState(() {
++        _submitting = false;
++        _submitError = result.error;
++      });
+       return;
+     }
+-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => OrderConfirmationView(symbol: widget.symbol, quantity: quantity, price: price, isBuy: _isBuy)));
++    Navigator.of(context).pushReplacement(MaterialPageRoute(
++      builder: (_) => OrderConfirmationView(order: order, balance: app.store.balance),
++    ));
+   }
+ 
+   @override
+   Widget build(BuildContext context) {
+     return Scaffold(
+-      appBar: AppBar(title: const Text('Order ticket'), backgroundColor: AppColors.canvas),
++      appBar: AppBar(title: const Text('Order ticket')),
+       body: SafeArea(
+         child: LayoutBuilder(
+           builder: (context, constraints) => SingleChildScrollView(
+-            padding: EdgeInsets.symmetric(horizontal: constraints.maxWidth > 600 ? 80 : 20, vertical: 16),
+-            child: ValueListenableBuilder(
+-              valueListenable: widget.app.market.quotes[widget.symbol]!,
+-              builder: (context, quote, child) => _ticketContent(context, quote.last),
++            padding: EdgeInsets.symmetric(
++              horizontal: constraints.maxWidth > 600 ? 80 : 16,
++              vertical: 8,
++            ),
++            // Rebuilds on every tick of this symbol only: live LTP, projected
++            // value and validation all follow the price.
++            child: ValueListenableBuilder<Quote>(
++              valueListenable: app.market.quotes[widget.symbol]!,
++              builder: (context, quote, _) => _content(context, quote),
+             ),
+           ),
+         ),
+@@ -59,92 +107,290 @@
+     );
+   }
+ 
+-  Widget _ticketContent(BuildContext context, int price) {
+-    final quantity = int.tryParse(_quantityController.text) ?? 0;
+-    final available = widget.app.store.holdings[widget.symbol]?.quantity ?? 0;
++  Widget _content(BuildContext context, Quote quote) {
++    final price = quote.last;
++    final check = _check(price);
++    final quantity = check.quantity ?? 0;
++    final value = quantity * price;
++    final typed = _quantity.text.trim().isNotEmpty;
++    final inlineError = (typed ? check.error : null) ?? _submitError;
++    final sideColor = _isBuy ? AppColors.gain : AppColors.loss;
++    final balance = app.store.balance;
++
+     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+-      _stockHeader(price),
+-      const SizedBox(height: 20),
+-      SegmentedButton<bool>(
+-        segments: const [
+-          ButtonSegment(value: true, label: Text('BUY'), icon: Icon(Icons.add_circle_outline)),
+-          ButtonSegment(value: false, label: Text('SELL'), icon: Icon(Icons.remove_circle_outline)),
+-        ],
+-        selected: {_isBuy},
+-        onSelectionChanged: (value) => setState(() { _isBuy = value.first; _validationError = null; }),
+-      ),
+-      const SizedBox(height: 24),
+-      Text('Quantity', style: Theme.of(context).textTheme.titleMedium),
++      _header(quote),
++      const SizedBox(height: 18),
++      Row(children: [
++        Expanded(child: _sideButton('BUY', true)),
++        const SizedBox(width: 10),
++        Expanded(child: _sideButton('SELL', false)),
++      ]),
++      const SizedBox(height: 22),
++      const Text('QUANTITY', style: AppStyles.label),
+       const SizedBox(height: 8),
+-      TextField(
+-        controller: _quantityController,
+-        keyboardType: TextInputType.number,
+-        onChanged: (value) => setState(() => _validationError = null),
+-        decoration: const InputDecoration(hintText: 'Number of shares', prefixIcon: Icon(Icons.numbers)),
+-      ),
+-      if (_validationError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_validationError!, style: const TextStyle(color: AppColors.loss))),
++      Row(children: [
++        _stepButton(Icons.remove_rounded, () => _step(-1)),
++        const SizedBox(width: 10),
++        Expanded(
++          child: TextField(
++            controller: _quantity,
++            textAlign: TextAlign.center,
++            style: AppStyles.number.copyWith(fontSize: 22),
++            keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
++            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-]'))],
++            onChanged: (_) => setState(() => _submitError = null),
++            decoration: const InputDecoration(hintText: '0'),
++          ),
++        ),
++        const SizedBox(width: 10),
++        _stepButton(Icons.add_rounded, () => _step(1)),
++      ]),
++      const SizedBox(height: 10),
++      Wrap(spacing: 8, runSpacing: 8, children: [
++        for (final q in const [1, 5, 10, 25, 50]) _quickChip('$q', () => _setQuantity(q)),
++        if (!_isBuy && _held > 0) _quickChip('Max $_held', () => _setQuantity(_held)),
++      ]),
++      if (inlineError != null)
++        Padding(
++          padding: const EdgeInsets.only(top: 12),
++          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
++            const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.loss),
++            const SizedBox(width: 8),
++            Expanded(
++              child: Text(
++                inlineError,
++                style: const TextStyle(color: AppColors.loss, fontWeight: FontWeight.w600),
++              ),
++            ),
++          ]),
++        ),
+       const SizedBox(height: 20),
+       AppCard(
+         child: Column(children: [
+-          _summaryLine('Estimated value', money(quantity * price)),
++          _line('Live price', money(price)),
++          const SizedBox(height: 10),
++          _line('Quantity', quantity == 0 ? '—' : '$quantity'),
+           const Divider(height: 26),
+-          _summaryLine(_isBuy ? 'Available balance' : 'Available shares', _isBuy ? money(widget.app.store.balance) : '$available shares'),
++          _line('Order value', quantity == 0 ? '—' : money(value), big: true),
++          const SizedBox(height: 12),
++          _line(
++            _isBuy ? 'Available balance' : 'Shares held',
++            _isBuy ? money(balance) : '$_held',
++          ),
++          if (check.isValid) ...[
++            const SizedBox(height: 10),
++            _line(
++              'Balance after order',
++              money(_isBuy ? balance - value : balance + value),
++            ),
++          ],
+         ]),
+       ),
+-      const SizedBox(height: 28),
++      const SizedBox(height: 22),
+       FilledButton(
+-        style: FilledButton.styleFrom(backgroundColor: _isBuy ? AppColors.primary : AppColors.loss, minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+-        onPressed: () => _submitOrder(price),
+-        child: Text('${_isBuy ? 'Buy' : 'Sell'} ${widget.symbol}', style: const TextStyle(fontWeight: FontWeight.w800)),
++        style: FilledButton.styleFrom(
++          backgroundColor: sideColor,
++          foregroundColor: AppColors.ink,
++          disabledBackgroundColor: AppColors.surfaceHigh,
++          disabledForegroundColor: AppColors.textMuted,
++        ),
++        onPressed: check.isValid && !_submitting ? _submit : null,
++        child: _submitting
++            ? const SizedBox(
++                width: 22,
++                height: 22,
++                child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.ink),
++              )
++            : Text(
++                check.isValid
++                    ? '${_isBuy ? 'Buy' : 'Sell'} ${widget.symbol} · ${money(value)}'
++                    : '${_isBuy ? 'Buy' : 'Sell'} ${widget.symbol}',
++              ),
++      ),
++      const SizedBox(height: 12),
++      const Text(
++        'Market order · executes at the live price at the moment you submit.',
++        textAlign: TextAlign.center,
++        style: AppStyles.caption,
+       ),
+       const SizedBox(height: 12),
+-      const Text('Market orders execute at the current live price.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+     ]);
+   }
+ 
+-  Widget _stockHeader(int price) {
++  Widget _header(Quote quote) {
++    final color = quote.direction > 0
++        ? AppColors.gain
++        : quote.direction < 0
++            ? AppColors.loss
++            : AppColors.textPrimary;
+     return AppCard(
+       child: Row(children: [
+-        CircleAvatar(backgroundColor: AppColors.primary.withValues(alpha: .10), child: Text(widget.symbol.substring(0, 1), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800))),
++        StockBadge(symbol: widget.symbol, size: 48),
+         const SizedBox(width: 12),
+-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.symbol, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19)), const Text('NSE  •  Market order', style: TextStyle(color: AppColors.textMuted))])),
+-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text(money(price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)), const Text('Live LTP', style: TextStyle(color: AppColors.textMuted, fontSize: 12))]),
++        Expanded(
++          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++            Text(widget.symbol, style: AppStyles.symbol.copyWith(fontSize: 19)),
++            const SizedBox(height: 2),
++            const Text('NSE · Market order', style: AppStyles.caption),
++          ]),
++        ),
++        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
++          Text(money(quote.last), style: AppStyles.price.copyWith(fontSize: 22, color: color)),
++          const SizedBox(height: 3),
++          DeltaText(change: quote.change, basisPoints: quote.changePercent),
++        ]),
+       ]),
+     );
+   }
+ 
+-  Widget _summaryLine(String label, String value) => Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(label, style: const TextStyle(color: AppColors.textMuted)), Text(value, style: const TextStyle(fontWeight: FontWeight.w800))]);
++  Widget _sideButton(String label, bool buy) {
++    final selected = _isBuy == buy;
++    final color = buy ? AppColors.gain : AppColors.loss;
++    return GestureDetector(
++      onTap: () => setState(() {
++        _isBuy = buy;
++        _submitError = null;
++      }),
++      child: AnimatedContainer(
++        duration: const Duration(milliseconds: 180),
++        height: 50,
++        alignment: Alignment.center,
++        decoration: BoxDecoration(
++          color: selected ? color.withValues(alpha: .18) : AppColors.surface,
++          borderRadius: BorderRadius.circular(14),
++          border: Border.all(
++            color: selected ? color : AppColors.border,
++            width: selected ? 1.6 : 1,
++          ),
++        ),
++        child: Text(
++          label,
++          style: TextStyle(
++            fontWeight: FontWeight.w900,
++            letterSpacing: 1.5,
++            color: selected ? color : AppColors.textMuted,
++          ),
++        ),
++      ),
++    );
++  }
++
++  Widget _stepButton(IconData icon, VoidCallback onTap) => Material(
++        color: AppColors.surfaceHigh,
++        shape: RoundedRectangleBorder(
++          borderRadius: BorderRadius.circular(14),
++          side: const BorderSide(color: AppColors.border),
++        ),
++        child: InkWell(
++          customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
++          onTap: onTap,
++          child: SizedBox(width: 52, height: 56, child: Icon(icon, color: AppColors.gold)),
++        ),
++      );
++
++  Widget _quickChip(String label, VoidCallback onTap) => GestureDetector(
++        onTap: onTap,
++        child: Container(
++          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
++          decoration: BoxDecoration(
++            color: AppColors.surface,
++            borderRadius: BorderRadius.circular(18),
++            border: Border.all(color: AppColors.border),
++          ),
++          child: Text(label, style: AppStyles.number.copyWith(fontSize: 13)),
++        ),
++      );
++
++  Widget _line(String label, String value, {bool big = false}) => Row(
++        mainAxisAlignment: MainAxisAlignment.spaceBetween,
++        children: [
++          Text(label, style: const TextStyle(color: AppColors.textMuted)),
++          Text(
++            value,
++            style: big
++                ? AppStyles.number.copyWith(fontSize: 20, color: AppColors.gold)
++                : AppStyles.number,
++          ),
++        ],
++      );
+ }
+ 
+ class OrderConfirmationView extends StatelessWidget {
+-  const OrderConfirmationView({super.key, required this.symbol, required this.quantity, required this.price, required this.isBuy});
+-
+-  final String symbol;
+-  final int quantity;
+-  final int price;
+-  final bool isBuy;
++  const OrderConfirmationView({super.key, required this.order, required this.balance});
++  final Order order;
++  final int balance;
+ 
+   @override
+   Widget build(BuildContext context) {
++    final color = order.isBuy ? AppColors.gain : AppColors.loss;
+     return Scaffold(
+       body: SafeArea(
+         child: Center(
+-          child: Padding(
+-            padding: const EdgeInsets.all(28),
++          child: SingleChildScrollView(
++            padding: const EdgeInsets.all(24),
+             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+-              CircleAvatar(radius: 40, backgroundColor: AppColors.gain.withValues(alpha: .12), child: const Icon(Icons.check_rounded, size: 46, color: AppColors.gain)),
+-              const SizedBox(height: 24),
++              TweenAnimationBuilder<double>(
++                tween: Tween(begin: 0, end: 1),
++                duration: const Duration(milliseconds: 650),
++                curve: Curves.elasticOut,
++                builder: (_, t, child) => Transform.scale(scale: t, child: child),
++                child: Container(
++                  width: 84,
++                  height: 84,
++                  decoration: BoxDecoration(
++                    shape: BoxShape.circle,
++                    color: color.withValues(alpha: .15),
++                    border: Border.all(color: color, width: 2),
++                  ),
++                  child: Icon(Icons.check_rounded, size: 46, color: color),
++                ),
++              ),
++              const SizedBox(height: 22),
+               Text('Order executed', style: Theme.of(context).textTheme.headlineSmall),
+-              const SizedBox(height: 8),
+-              Text('${isBuy ? 'Bought' : 'Sold'} $quantity shares of $symbol', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted)),
+-              const SizedBox(height: 26),
+-              AppCard(child: Column(children: [Text(money(quantity * price), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text('at ${money(price)} per share', style: const TextStyle(color: AppColors.textMuted))])),
+-              const SizedBox(height: 28),
+-              FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
++              const SizedBox(height: 6),
++              Text(
++                '${order.isBuy ? 'Bought' : 'Sold'} ${order.quantity} share${order.quantity == 1 ? '' : 's'} of ${order.symbol}',
++                style: const TextStyle(color: AppColors.textMuted),
++              ),
++              const SizedBox(height: 24),
++              AppCard(
++                child: Column(children: [
++                  Text(money(order.value), style: AppStyles.bigNumber.copyWith(fontSize: 30)),
++                  const SizedBox(height: 4),
++                  Text('at ${money(order.price)} per share', style: AppStyles.caption),
++                  const Divider(height: 28),
++                  _row('Side', order.isBuy ? 'BUY' : 'SELL', valueColor: color),
++                  const SizedBox(height: 10),
++                  _row('Time', formatDateTime(order.time)),
++                  const SizedBox(height: 10),
++                  _row('Wallet balance', money(balance)),
++                ]),
++              ),
++              const SizedBox(height: 24),
++              FilledButton(
++                onPressed: () => Navigator.of(context).pop(),
++                child: const Text('Done'),
++              ),
++              const SizedBox(height: 6),
++              TextButton(
++                onPressed: () {
++                  Get.find<AppController>().selectedTab.value = 2;
++                  Navigator.of(context).pop();
++                },
++                child: const Text('View holdings'),
++              ),
+             ]),
+           ),
+         ),
+       ),
+     );
+   }
++
++  Widget _row(String label, String value, {Color? valueColor}) => Row(
++        mainAxisAlignment: MainAxisAlignment.spaceBetween,
++        children: [
++          Text(label, style: const TextStyle(color: AppColors.textMuted)),
++          Text(value, style: AppStyles.number.copyWith(color: valueColor)),
++        ],
++      );
+ }
+diff -ruN app/trading_app/lib/views/trading_home_view.dart new/trading_app/lib/views/trading_home_view.dart
+--- app/trading_app/lib/views/trading_home_view.dart	2026-12-01 13:32:34.000000000 +0530
++++ new/trading_app/lib/views/trading_home_view.dart	2026-12-01 14:48:33.027440324 +0530
+@@ -3,11 +3,12 @@
+ 
+ import '../controllers/app_controller.dart';
+ import '../core/app_theme.dart';
+-import '../models/models.dart';
+-import '../services/market_feed.dart';
+-import '../widgets/trade_widgets.dart';
+-import 'ticket_view.dart';
++import 'holdings_view.dart';
++import 'market_view.dart';
++import 'orders_view.dart';
++import 'watchlists_view.dart';
+ 
++/// App shell: brand bar, the three main tabs and the bottom navigation.
+ class TradingHome extends GetView<AppController> {
+   const TradingHome({super.key});
+ 
+@@ -23,22 +24,18 @@
+ 
+       return Scaffold(
+         appBar: AppBar(
+-          backgroundColor: AppColors.canvas,
+-          surfaceTintColor: Colors.transparent,
+-          title: Row(
+-            children: [
+-              Container(
+-                padding: const EdgeInsets.all(7),
+-                decoration: BoxDecoration(
+-                  color: AppColors.primary.withValues(alpha: .10),
+-                  borderRadius: BorderRadius.circular(10),
+-                ),
+-                child: const Icon(Icons.insights_rounded, color: AppColors.primary),
++          titleSpacing: 16,
++          title: const _BrandMark(),
++          actions: [
++            IconButton(
++              tooltip: 'Order history',
++              icon: const Icon(Icons.receipt_long_rounded),
++              onPressed: () => Navigator.of(context).push(
++                MaterialPageRoute(builder: (_) => OrdersView(app: controller)),
+               ),
+-              const SizedBox(width: 10),
+-              Text(['Watchlists', 'Market', 'Portfolio'][pageIndex]),
+-            ],
+-          ),
++            ),
++            const SizedBox(width: 6),
++          ],
+         ),
+         body: SafeArea(top: false, child: pages[pageIndex]),
+         bottomNavigationBar: NavigationBar(
+@@ -46,18 +43,18 @@
+           onDestinationSelected: (value) => controller.selectedTab.value = value,
+           destinations: const [
+             NavigationDestination(
+-              icon: Icon(Icons.bookmark_outline),
+-              selectedIcon: Icon(Icons.bookmark),
++              icon: Icon(Icons.bookmark_border_rounded),
++              selectedIcon: Icon(Icons.bookmark_rounded),
+               label: 'Watchlists',
+             ),
+             NavigationDestination(
+               icon: Icon(Icons.candlestick_chart_outlined),
+-              selectedIcon: Icon(Icons.candlestick_chart),
++              selectedIcon: Icon(Icons.candlestick_chart_rounded),
+               label: 'Market',
+             ),
+             NavigationDestination(
+               icon: Icon(Icons.account_balance_wallet_outlined),
+-              selectedIcon: Icon(Icons.account_balance_wallet),
++              selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+               label: 'Holdings',
+             ),
+           ],
+@@ -67,404 +64,40 @@
+   }
+ }
+ 
+-class MarketView extends StatelessWidget {
+-  const MarketView({super.key, required this.app});
+-
+-  final AppController app;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return ListView(
+-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+-      children: [
+-        const _MarketStatusCard(),
+-        const SizedBox(height: 18),
+-        Text('Top movers', style: Theme.of(context).textTheme.titleLarge),
+-        const SizedBox(height: 4),
+-        const Text('Live simulated NSE prices', style: TextStyle(color: AppColors.textMuted)),
+-        const SizedBox(height: 12),
+-        AppCard(
+-          padding: EdgeInsets.zero,
+-          child: ListView.separated(
+-            shrinkWrap: true,
+-            physics: const NeverScrollableScrollPhysics(),
+-            itemCount: MarketFeed.symbols.length,
+-            separatorBuilder: (context, index) => const Divider(height: 1),
+-            itemBuilder: (context, index) {
+-              final symbol = MarketFeed.symbols[index];
+-              return QuoteTile(
+-                quote: app.market.quotes[symbol]!,
+-                onTap: () => _openTicket(context, app, symbol),
+-              );
+-            },
+-          ),
+-        ),
+-      ],
+-    );
+-  }
+-}
+-
+-class _MarketStatusCard extends StatelessWidget {
+-  const _MarketStatusCard();
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return Container(
+-      padding: const EdgeInsets.all(18),
+-      decoration: BoxDecoration(
+-        borderRadius: BorderRadius.circular(20),
+-        gradient: const LinearGradient(colors: [Color(0xFFE3EBFF), Color(0xFFF7F9FF)]),
+-      ),
+-      child: const Row(
+-        children: [
+-          CircleAvatar(
+-            backgroundColor: AppColors.primary,
+-            child: Icon(Icons.bolt_rounded, color: Colors.white),
+-          ),
+-          SizedBox(width: 12),
+-          Expanded(
+-            child: Column(
+-              crossAxisAlignment: CrossAxisAlignment.start,
+-              children: [
+-                Text('Market is live', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+-                SizedBox(height: 2),
+-                Text('Prices refresh continuously', style: TextStyle(color: AppColors.textMuted)),
+-              ],
+-            ),
+-          ),
+-          Icon(Icons.circle, color: AppColors.gain, size: 12),
+-        ],
+-      ),
+-    );
+-  }
+-}
+-
+-class WatchlistsView extends StatefulWidget {
+-  const WatchlistsView({super.key, required this.app});
+-
+-  final AppController app;
++class _BrandMark extends StatelessWidget {
++  const _BrandMark();
+ 
+   @override
+-  State<WatchlistsView> createState() => _WatchlistsViewState();
+-}
+-
+-class _WatchlistsViewState extends State<WatchlistsView> {
+-  int _selectedIndex = 0;
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return AnimatedBuilder(
+-      animation: widget.app.store,
+-      builder: (context, child) {
+-        final watchlists = widget.app.store.watchlists;
+-        if (_selectedIndex >= watchlists.length) _selectedIndex = 0;
+-        final selected = watchlists[_selectedIndex];
+-
+-        return ListView(
+-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+-          children: [
+-            _watchlistPicker(watchlists, selected),
+-            const SizedBox(height: 14),
+-            Row(
+-              children: [
+-                Expanded(
+-                  child: OutlinedButton.icon(
+-                    onPressed: _createWatchlist,
+-                    icon: const Icon(Icons.add),
+-                    label: const Text('New list'),
+-                  ),
+-                ),
+-                const SizedBox(width: 10),
+-                Expanded(
+-                  child: FilledButton.icon(
+-                    onPressed: () => _showStockPicker(selected),
+-                    icon: const Icon(Icons.add_chart),
+-                    label: const Text('Add stocks'),
+-                  ),
+-                ),
+-              ],
+-            ),
+-            const SizedBox(height: 18),
+-            if (selected.symbols.isEmpty)
+-              EmptyState(
+-                icon: Icons.bookmark_add_outlined,
+-                title: 'Your list is ready',
+-                message: 'Add a stock to begin tracking live prices.',
+-                action: FilledButton(
+-                  onPressed: () => _showStockPicker(selected),
+-                  child: const Text('Add stock'),
+-                ),
+-              )
+-            else
+-              _watchlistRows(selected),
+-          ],
+-        );
+-      },
+-    );
+-  }
+-
+-  Widget _watchlistPicker(List<Watchlist> lists, Watchlist selected) {
+-    return Row(
+-      children: [
+-        Expanded(
+-          child: DropdownButtonFormField<int>(
+-            value: _selectedIndex,
+-            decoration: const InputDecoration(prefixIcon: Icon(Icons.folder_outlined)),
+-            items: List.generate(
+-              lists.length,
+-              (index) => DropdownMenuItem(value: index, child: Text(lists[index].name)),
++  Widget build(BuildContext context) => Row(children: [
++        Container(
++          width: 32,
++          height: 32,
++          alignment: Alignment.center,
++          decoration: BoxDecoration(
++            borderRadius: BorderRadius.circular(10),
++            gradient: const LinearGradient(
++              begin: Alignment.topLeft,
++              end: Alignment.bottomRight,
++              colors: [AppColors.gold, Color(0xFFE8833A)],
++            ),
++          ),
++          child: const Text(
++            'M',
++            style: TextStyle(
++              color: AppColors.ink,
++              fontWeight: FontWeight.w900,
++              fontSize: 17,
+             ),
+-            onChanged: (value) => setState(() => _selectedIndex = value!),
+           ),
+         ),
+-        const SizedBox(width: 4),
+-        IconButton(
+-          onPressed: () => _showWatchlistMenu(selected),
+-          tooltip: 'Watchlist options',
+-          icon: const Icon(Icons.more_horiz),
+-        ),
+-      ],
+-    );
+-  }
+-
+-  Widget _watchlistRows(Watchlist watchlist) {
+-    return AppCard(
+-      padding: EdgeInsets.zero,
+-      child: ReorderableListView.builder(
+-        shrinkWrap: true,
+-        physics: const NeverScrollableScrollPhysics(),
+-        itemCount: watchlist.symbols.length,
+-        onReorder: (oldIndex, newIndex) async {
+-          if (newIndex > oldIndex) newIndex--;
+-          final symbol = watchlist.symbols.removeAt(oldIndex);
+-          watchlist.symbols.insert(newIndex, symbol);
+-          await widget.app.updateWatchlist();
+-        },
+-        itemBuilder: (context, index) {
+-          final symbol = watchlist.symbols[index];
+-          return Dismissible(
+-            key: ValueKey('dismiss-$symbol'),
+-            direction: DismissDirection.endToStart,
+-            background: Container(
+-              alignment: Alignment.centerRight,
+-              padding: const EdgeInsets.only(right: 22),
+-              color: AppColors.loss,
+-              child: const Icon(Icons.delete_outline, color: Colors.white),
+-            ),
+-            onDismissed: (direction) async {
+-              watchlist.symbols.remove(symbol);
+-              await widget.app.updateWatchlist();
+-            },
+-            child: QuoteTile(
+-              key: ValueKey(symbol),
+-              quote: widget.app.market.quotes[symbol]!,
+-              onTap: () => _openTicket(context, widget.app, symbol),
+-              trailing: _watchlistTrailing(symbol),
+-            ),
+-          );
+-        },
+-      ),
+-    );
+-  }
+-
+-  Widget _watchlistTrailing(String symbol) {
+-    return Row(
+-      mainAxisSize: MainAxisSize.min,
+-      children: [
+-        ValueListenableBuilder<Quote>(
+-          valueListenable: widget.app.market.quotes[symbol]!,
+-          builder: (context, quote, child) => Column(
+-            mainAxisAlignment: MainAxisAlignment.center,
+-            crossAxisAlignment: CrossAxisAlignment.end,
+-            children: [
+-              Text(money(quote.last), style: const TextStyle(fontWeight: FontWeight.w800)),
+-              DeltaText(change: quote.change, percent: quote.changePercent),
+-            ],
++        const SizedBox(width: 10),
++        const Text(
++          'MERIDIAN',
++          style: TextStyle(
++            fontSize: 16,
++            fontWeight: FontWeight.w800,
++            letterSpacing: 3,
+           ),
+         ),
+-        const SizedBox(width: 8),
+-        const Icon(Icons.drag_handle, color: AppColors.textMuted),
+-      ],
+-    );
+-  }
+-
+-  Future<void> _createWatchlist() async {
+-    final textController = TextEditingController();
+-    final name = await showDialog<String>(
+-      context: context,
+-      builder: (dialogContext) => AlertDialog(
+-        title: const Text('New watchlist'),
+-        content: TextField(
+-          controller: textController,
+-          autofocus: true,
+-          decoration: const InputDecoration(hintText: 'e.g. Long-term picks'),
+-        ),
+-        actions: [
+-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+-          FilledButton(onPressed: () => Navigator.pop(dialogContext, textController.text.trim()), child: const Text('Create')),
+-        ],
+-      ),
+-    );
+-    if (name != null && name.isNotEmpty) {
+-      await widget.app.createWatchlist(name);
+-      setState(() => _selectedIndex = widget.app.store.watchlists.length - 1);
+-    }
+-    textController.dispose();
+-  }
+-
+-  Future<void> _showStockPicker(Watchlist watchlist) async {
+-    await showModalBottomSheet<void>(
+-      context: context,
+-      showDragHandle: true,
+-      builder: (sheetContext) => SafeArea(
+-        child: ListView(
+-          children: MarketFeed.symbols.map((symbol) => CheckboxListTile(
+-            title: Text(symbol, style: const TextStyle(fontWeight: FontWeight.w700)),
+-            value: watchlist.symbols.contains(symbol),
+-            onChanged: (selected) async {
+-              setState(() {
+-                if (selected ?? false) watchlist.symbols.add(symbol);
+-                else watchlist.symbols.remove(symbol);
+-              });
+-              await widget.app.updateWatchlist();
+-            },
+-          )).toList(),
+-        ),
+-      ),
+-    );
+-  }
+-
+-  Future<void> _showWatchlistMenu(Watchlist watchlist) async {
+-    final choice = await showModalBottomSheet<String>(
+-      context: context,
+-      showDragHandle: true,
+-      builder: (sheetContext) => SafeArea(
+-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+-          ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Rename watchlist'), onTap: () => Navigator.pop(sheetContext, 'rename')),
+-          ListTile(leading: const Icon(Icons.delete_outline, color: AppColors.loss), title: const Text('Delete watchlist', style: TextStyle(color: AppColors.loss)), onTap: () => Navigator.pop(sheetContext, 'delete')),
+-        ]),
+-      ),
+-    );
+-    if (choice == 'rename') await _renameWatchlist(watchlist);
+-    if (choice == 'delete') {
+-      await widget.app.deleteWatchlist(watchlist);
+-      if (mounted) setState(() => _selectedIndex = 0);
+-    }
+-  }
+-
+-  Future<void> _renameWatchlist(Watchlist watchlist) async {
+-    final textController = TextEditingController(text: watchlist.name);
+-    final name = await showDialog<String>(
+-      context: context,
+-      builder: (dialogContext) => AlertDialog(
+-        title: const Text('Rename watchlist'),
+-        content: TextField(controller: textController, autofocus: true),
+-        actions: [
+-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+-          FilledButton(onPressed: () => Navigator.pop(dialogContext, textController.text.trim()), child: const Text('Save')),
+-        ],
+-      ),
+-    );
+-    if (name != null && name.isNotEmpty) {
+-      watchlist.name = name;
+-      await widget.app.updateWatchlist();
+-    }
+-    textController.dispose();
+-  }
+-}
+-
+-class HoldingsView extends StatefulWidget {
+-  const HoldingsView({super.key, required this.app});
+-
+-  final AppController app;
+-
+-  @override
+-  State<HoldingsView> createState() => _HoldingsViewState();
+-}
+-
+-class _HoldingsViewState extends State<HoldingsView> {
+-  String _sortBy = 'P&L';
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return AnimatedBuilder(
+-      animation: Listenable.merge([widget.app.store, widget.app.market.revision]),
+-      builder: (context, child) {
+-        final holdings = widget.app.store.holdings.values.toList();
+-        int currentValue(Holding holding) => holding.quantity * widget.app.market.quotes[holding.symbol]!.value.last;
+-        int profitLoss(Holding holding) => currentValue(holding) - holding.quantity * holding.averagePrice;
+-        holdings.sort((a, b) {
+-          if (_sortBy == 'Symbol') return a.symbol.compareTo(b.symbol);
+-          if (_sortBy == 'Value') return currentValue(b).compareTo(currentValue(a));
+-          return profitLoss(b).compareTo(profitLoss(a));
+-        });
+-        final invested = holdings.fold(0, (total, holding) => total + holding.quantity * holding.averagePrice);
+-        final current = holdings.fold(0, (total, holding) => total + currentValue(holding));
+-        final totalPnl = current - invested;
+-
+-        return ListView(
+-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+-          children: [
+-            _portfolioSummary(current, invested, totalPnl),
+-            const SizedBox(height: 20),
+-            Row(children: [
+-              Text('Holdings', style: Theme.of(context).textTheme.titleLarge),
+-              const Spacer(),
+-              DropdownButton<String>(
+-                value: _sortBy,
+-                underline: const SizedBox.shrink(),
+-                items: const ['P&L', 'Symbol', 'Value'].map((value) => DropdownMenuItem(value: value, child: Text('Sort: $value'))).toList(),
+-                onChanged: (value) => setState(() => _sortBy = value!),
+-              ),
+-            ]),
+-            const SizedBox(height: 10),
+-            if (holdings.isEmpty)
+-              const Padding(padding: EdgeInsets.only(top: 36), child: EmptyState(icon: Icons.pie_chart_outline, title: 'No holdings yet', message: 'Place your first market order from Watchlists or Market.'))
+-            else
+-              AppCard(
+-                padding: EdgeInsets.zero,
+-                child: ListView.separated(
+-                  shrinkWrap: true,
+-                  physics: const NeverScrollableScrollPhysics(),
+-                  itemCount: holdings.length,
+-                  separatorBuilder: (context, index) => const Divider(height: 1),
+-                  itemBuilder: (context, index) => _holdingTile(context, holdings[index], currentValue, profitLoss),
+-                ),
+-              ),
+-          ],
+-        );
+-      },
+-    );
+-  }
+-
+-  Widget _portfolioSummary(int current, int invested, int totalPnl) {
+-    final percentage = invested == 0 ? 0 : totalPnl * 10000 ~/ invested;
+-    return AppCard(
+-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+-        const Text('Portfolio value', style: TextStyle(color: AppColors.textMuted)),
+-        const SizedBox(height: 4),
+-        Text(money(current), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+-        const SizedBox(height: 8),
+-        DeltaText(change: totalPnl, percent: percentage, align: CrossAxisAlignment.start),
+-        const Divider(height: 26),
+-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Invested', style: TextStyle(color: AppColors.textMuted)), Text(money(invested), style: const TextStyle(fontWeight: FontWeight.w700))]),
+-      ]),
+-    );
+-  }
+-
+-  Widget _holdingTile(BuildContext context, Holding holding, int Function(Holding) currentValue, int Function(Holding) profitLoss) {
+-    final quote = widget.app.market.quotes[holding.symbol]!.value;
+-    final pnl = profitLoss(holding);
+-    final percentage = holding.quantity == 0 ? 0 : pnl * 10000 ~/ (holding.quantity * holding.averagePrice);
+-    return ListTile(
+-      onTap: () => _openTicket(context, widget.app, holding.symbol),
+-      title: Text(holding.symbol, style: const TextStyle(fontWeight: FontWeight.w800)),
+-      subtitle: Text('${holding.quantity} shares  •  Avg ${money(holding.averagePrice)}  •  LTP ${money(quote.last)}'),
+-      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [Text(money(currentValue(holding)), style: const TextStyle(fontWeight: FontWeight.w800)), DeltaText(change: pnl, percent: percentage)]),
+-    );
+-  }
+-}
+-
+-void _openTicket(BuildContext context, AppController app, String symbol) {
+-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketView(symbol: symbol, app: app)));
++      ]);
+ }
+diff -ruN app/trading_app/lib/views/watchlists_view.dart new/trading_app/lib/views/watchlists_view.dart
+--- app/trading_app/lib/views/watchlists_view.dart	1970-01-01 05:30:00.000000000 +0530
++++ new/trading_app/lib/views/watchlists_view.dart	2026-12-01 14:49:16.343442898 +0530
+@@ -0,0 +1,456 @@
++import 'package:flutter/foundation.dart' show ValueListenable;
++import 'package:flutter/material.dart';
++import 'package:get/get.dart';
++
++import '../controllers/app_controller.dart';
++import '../core/app_theme.dart';
++import '../models/models.dart';
++import '../services/market_feed.dart';
++import '../widgets/trade_widgets.dart';
++import 'market_view.dart' show openTicket;
++
++/// Multiple persisted watchlists: create / rename / delete lists, add stocks
++/// from a picker, drag to reorder, swipe to remove.
++class WatchlistsView extends StatelessWidget {
++  const WatchlistsView({super.key, required this.app});
++  final AppController app;
++
++  @override
++  Widget build(BuildContext context) {
++    return Obx(() {
++      final requested = app.selectedWatchlist.value; // subscribes Obx
++      return ListenableBuilder(
++        listenable: app.store,
++        builder: (context, _) {
++          final lists = app.store.watchlists;
++          final index = requested >= lists.length ? 0 : requested;
++          final selected = lists[index];
++
++          return ListView(
++            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
++            children: [
++              _ListChips(app: app, lists: lists, selectedIndex: index),
++              const SizedBox(height: 18),
++              Row(children: [
++                Expanded(
++                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++                    Text(
++                      selected.name,
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                      style: Theme.of(context).textTheme.titleLarge,
++                    ),
++                    const SizedBox(height: 2),
++                    Text(
++                      '${selected.symbols.length} of ${MarketFeed.symbols.length} stocks',
++                      style: AppStyles.caption,
++                    ),
++                  ]),
++                ),
++                IconButton(
++                  tooltip: 'Watchlist options',
++                  onPressed: () => _showMenu(context, selected),
++                  icon: const Icon(Icons.more_horiz_rounded),
++                ),
++                FilledButton.icon(
++                  style: FilledButton.styleFrom(
++                    minimumSize: const Size(0, 42),
++                    padding: const EdgeInsets.symmetric(horizontal: 16),
++                  ),
++                  onPressed: () => _showPicker(context, selected),
++                  icon: const Icon(Icons.add_rounded, size: 20),
++                  label: const Text('Add'),
++                ),
++              ]),
++              const SizedBox(height: 14),
++              if (selected.symbols.isEmpty)
++                AppCard(
++                  child: EmptyState(
++                    icon: Icons.bookmark_add_outlined,
++                    title: 'This list is empty',
++                    message: 'Add stocks to track their live prices here.',
++                    action: FilledButton(
++                      style: FilledButton.styleFrom(
++                        minimumSize: const Size(160, 46),
++                      ),
++                      onPressed: () => _showPicker(context, selected),
++                      child: const Text('Add stocks'),
++                    ),
++                  ),
++                )
++              else
++                _rows(context, selected),
++            ],
++          );
++        },
++      );
++    });
++  }
++
++  Widget _rows(BuildContext context, Watchlist watchlist) {
++    final messenger = ScaffoldMessenger.of(context);
++    return AppCard(
++      padding: EdgeInsets.zero,
++      child: ReorderableListView.builder(
++        shrinkWrap: true,
++        physics: const NeverScrollableScrollPhysics(),
++        buildDefaultDragHandles: false,
++        itemCount: watchlist.symbols.length,
++        proxyDecorator: (child, index, animation) => Material(
++          color: AppColors.surfaceHigh,
++          elevation: 8,
++          shadowColor: Colors.black,
++          borderRadius: BorderRadius.circular(14),
++          child: child,
++        ),
++        onReorder: (oldIndex, newIndex) =>
++            app.reorder(watchlist, oldIndex, newIndex),
++        itemBuilder: (context, index) {
++          final symbol = watchlist.symbols[index];
++          final isLast = index == watchlist.symbols.length - 1;
++          return Dismissible(
++            // Key includes the list id so rows never share state across lists.
++            key: ValueKey('${watchlist.id}-$symbol'),
++            direction: DismissDirection.endToStart,
++            background: Container(
++              alignment: Alignment.centerRight,
++              padding: const EdgeInsets.only(right: 22),
++              color: AppColors.loss.withValues(alpha: .85),
++              child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
++            ),
++            onDismissed: (_) {
++              app.removeSymbol(watchlist, symbol);
++              messenger
++                ..hideCurrentSnackBar()
++                ..showSnackBar(SnackBar(
++                  content: Text('$symbol removed'),
++                  action: SnackBarAction(
++                    label: 'UNDO',
++                    textColor: AppColors.gold,
++                    onPressed: () => app.insertSymbol(watchlist, index, symbol),
++                  ),
++                ));
++            },
++            child: Column(mainAxisSize: MainAxisSize.min, children: [
++              QuoteTile(
++                symbol: symbol,
++                quote: app.market.quotes[symbol]!,
++                history: app.market.history[symbol]!,
++                onTap: () => openTicket(context, app, symbol),
++                trailing: ReorderableDragStartListener(
++                  index: index,
++                  child: const Padding(
++                    padding: EdgeInsets.all(6),
++                    child: Icon(Icons.drag_indicator_rounded,
++                        color: AppColors.textMuted, size: 22),
++                  ),
++                ),
++              ),
++              if (!isLast) const Divider(),
++            ]),
++          );
++        },
++      ),
++    );
++  }
++
++  // ---------------------------------------------------------------- dialogs
++
++  Future<void> _showMenu(BuildContext context, Watchlist watchlist) async {
++    final choice = await showModalBottomSheet<String>(
++      context: context,
++      builder: (sheet) => SafeArea(
++        child: Column(mainAxisSize: MainAxisSize.min, children: [
++          ListTile(
++            leading: const Icon(Icons.edit_outlined),
++            title: const Text('Rename watchlist'),
++            onTap: () => Navigator.pop(sheet, 'rename'),
++          ),
++          ListTile(
++            leading: const Icon(Icons.delete_outline_rounded, color: AppColors.loss),
++            title: const Text('Delete watchlist',
++                style: TextStyle(color: AppColors.loss)),
++            onTap: () => Navigator.pop(sheet, 'delete'),
++          ),
++          const SizedBox(height: 8),
++        ]),
++      ),
++    );
++    if (!context.mounted) return;
++    if (choice == 'rename') {
++      await showDialog<void>(
++        context: context,
++        builder: (_) => _NameDialog(
++          title: 'Rename watchlist',
++          action: 'Save',
++          initial: watchlist.name,
++          onSubmit: (name) => app.renameWatchlist(watchlist, name),
++        ),
++      );
++    } else if (choice == 'delete') {
++      final confirmed = await showDialog<bool>(
++        context: context,
++        builder: (dialog) => AlertDialog(
++          title: const Text('Delete watchlist?'),
++          content: Text('"${watchlist.name}" and its stock list will be removed.'),
++          actions: [
++            TextButton(
++              onPressed: () => Navigator.pop(dialog, false),
++              child: const Text('Cancel'),
++            ),
++            TextButton(
++              onPressed: () => Navigator.pop(dialog, true),
++              child: const Text('Delete', style: TextStyle(color: AppColors.loss)),
++            ),
++          ],
++        ),
++      );
++      if (confirmed != true) return;
++      final error = await app.deleteWatchlist(watchlist);
++      if (error != null && context.mounted) {
++        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
++      }
++    }
++  }
++
++  Future<void> _showPicker(BuildContext context, Watchlist watchlist) {
++    return showModalBottomSheet<void>(
++      context: context,
++      isScrollControlled: true,
++      builder: (sheet) => ListenableBuilder(
++        // Rebuilds on every toggle, so the checkmarks always match the list.
++        listenable: app.store,
++        builder: (_, __) => SafeArea(
++          child: ConstrainedBox(
++            constraints: BoxConstraints(
++              maxHeight: MediaQuery.sizeOf(sheet).height * .8,
++            ),
++            child: Column(mainAxisSize: MainAxisSize.min, children: [
++              Padding(
++                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
++                child: Row(children: [
++                  Expanded(
++                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++                      Text('Add to ${watchlist.name}',
++                          style: Theme.of(sheet).textTheme.titleLarge),
++                      const SizedBox(height: 2),
++                      Text('${watchlist.symbols.length} selected',
++                          style: AppStyles.caption),
++                    ]),
++                  ),
++                  TextButton(
++                    onPressed: () => Navigator.pop(sheet),
++                    child: const Text('Done'),
++                  ),
++                ]),
++              ),
++              const Divider(),
++              Flexible(
++                child: ListView(shrinkWrap: true, children: [
++                  for (final symbol in MarketFeed.symbols)
++                    _PickerRow(
++                      symbol: symbol,
++                      quote: app.market.quotes[symbol]!,
++                      selected: watchlist.symbols.contains(symbol),
++                      onTap: () => app.toggleSymbol(watchlist, symbol),
++                    ),
++                ]),
++              ),
++            ]),
++          ),
++        ),
++      ),
++    );
++  }
++}
++
++class _ListChips extends StatelessWidget {
++  const _ListChips({
++    required this.app,
++    required this.lists,
++    required this.selectedIndex,
++  });
++  final AppController app;
++  final List<Watchlist> lists;
++  final int selectedIndex;
++
++  @override
++  Widget build(BuildContext context) {
++    return SingleChildScrollView(
++      scrollDirection: Axis.horizontal,
++      child: Row(children: [
++        for (var i = 0; i < lists.length; i++) ...[
++          _chip(
++            label: lists[i].name,
++            count: lists[i].symbols.length,
++            selected: i == selectedIndex,
++            onTap: () => app.selectedWatchlist.value = i,
++          ),
++          const SizedBox(width: 8),
++        ],
++        GestureDetector(
++          onTap: () => showDialog<void>(
++            context: context,
++            builder: (_) => _NameDialog(
++              title: 'New watchlist',
++              action: 'Create',
++              hint: 'e.g. Long-term picks',
++              onSubmit: app.createWatchlist,
++            ),
++          ),
++          child: Container(
++            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
++            decoration: BoxDecoration(
++              borderRadius: BorderRadius.circular(22),
++              border: Border.all(color: AppColors.gold.withValues(alpha: .5)),
++            ),
++            child: const Row(children: [
++              Icon(Icons.add_rounded, size: 18, color: AppColors.gold),
++              SizedBox(width: 4),
++              Text('New',
++                  style: TextStyle(
++                      color: AppColors.gold, fontWeight: FontWeight.w800)),
++            ]),
++          ),
++        ),
++      ]),
++    );
++  }
++
++  Widget _chip({
++    required String label,
++    required int count,
++    required bool selected,
++    required VoidCallback onTap,
++  }) =>
++      GestureDetector(
++        onTap: onTap,
++        child: AnimatedContainer(
++          duration: const Duration(milliseconds: 180),
++          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
++          decoration: BoxDecoration(
++            color: selected ? AppColors.gold : AppColors.surface,
++            borderRadius: BorderRadius.circular(22),
++            border: Border.all(color: selected ? AppColors.gold : AppColors.border),
++          ),
++          child: Row(children: [
++            Text(
++              label,
++              style: TextStyle(
++                fontWeight: FontWeight.w800,
++                color: selected ? AppColors.ink : AppColors.textPrimary,
++              ),
++            ),
++            const SizedBox(width: 8),
++            Text(
++              '$count',
++              style: TextStyle(
++                fontSize: 12,
++                fontWeight: FontWeight.w700,
++                color: selected
++                    ? AppColors.ink.withValues(alpha: .6)
++                    : AppColors.textMuted,
++              ),
++            ),
++          ]),
++        ),
++      );
++}
++
++class _PickerRow extends StatelessWidget {
++  const _PickerRow({
++    required this.symbol,
++    required this.quote,
++    required this.selected,
++    required this.onTap,
++  });
++  final String symbol;
++  final ValueListenable<Quote> quote;
++  final bool selected;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) => InkWell(
++        onTap: onTap,
++        child: Padding(
++          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
++          child: Row(children: [
++            StockBadge(symbol: symbol, size: 38),
++            const SizedBox(width: 12),
++            Expanded(child: Text(symbol, style: AppStyles.symbol)),
++            ValueListenableBuilder<Quote>(
++              valueListenable: quote,
++              builder: (_, q, __) => Text(money(q.last), style: AppStyles.number),
++            ),
++            const SizedBox(width: 14),
++            Icon(
++              selected ? Icons.check_circle_rounded : Icons.circle_outlined,
++              color: selected ? AppColors.gold : AppColors.textMuted,
++            ),
++          ]),
++        ),
++      );
++}
++
++/// Name input with inline validation errors coming from the controller.
++class _NameDialog extends StatefulWidget {
++  const _NameDialog({
++    required this.title,
++    required this.action,
++    required this.onSubmit,
++    this.initial = '',
++    this.hint,
++  });
++  final String title, action, initial;
++  final String? hint;
++  final Future<String?> Function(String name) onSubmit;
++
++  @override
++  State<_NameDialog> createState() => _NameDialogState();
++}
++
++class _NameDialogState extends State<_NameDialog> {
++  late final TextEditingController _text =
++      TextEditingController(text: widget.initial);
++  String? _error;
++
++  @override
++  void dispose() {
++    _text.dispose();
++    super.dispose();
++  }
++
++  Future<void> _submit() async {
++    final error = await widget.onSubmit(_text.text);
++    if (!mounted) return;
++    if (error == null) {
++      Navigator.pop(context);
++    } else {
++      setState(() => _error = error);
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) => AlertDialog(
++        title: Text(widget.title),
++        content: TextField(
++          controller: _text,
++          autofocus: true,
++          textCapitalization: TextCapitalization.words,
++          onChanged: (_) => setState(() => _error = null),
++          onSubmitted: (_) => _submit(),
++          decoration: InputDecoration(hintText: widget.hint, errorText: _error),
++        ),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.pop(context),
++            child: const Text('Cancel'),
++          ),
++          FilledButton(
++            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
++            onPressed: _submit,
++            child: Text(widget.action),
++          ),
++        ],
++      );
++}
+diff -ruN app/trading_app/lib/widgets/trade_widgets.dart new/trading_app/lib/widgets/trade_widgets.dart
+--- app/trading_app/lib/widgets/trade_widgets.dart	2026-12-01 14:11:06.000000000 +0530
++++ new/trading_app/lib/widgets/trade_widgets.dart	2026-12-01 14:48:24.455439814 +0530
+@@ -1,128 +1,371 @@
++import 'dart:async';
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter/material.dart';
+ import '../core/app_theme.dart';
+ import '../models/models.dart';
++import '../services/market_feed.dart';
+ 
++/// Bordered surface. Solid cards use [Material] so ink splashes from child
++/// InkWells stay visible; gradient cards are purely decorative.
+ class AppCard extends StatelessWidget {
+   const AppCard({
+     super.key,
+     required this.child,
+     this.padding = const EdgeInsets.all(16),
++    this.gradient,
+   });
+   final Widget child;
+   final EdgeInsets padding;
++  final Gradient? gradient;
++
+   @override
+-  Widget build(BuildContext context) => Card(
+-    child: Padding(padding: padding, child: child),
+-  );
++  Widget build(BuildContext context) {
++    final shape = RoundedRectangleBorder(
++      borderRadius: BorderRadius.circular(20),
++      side: const BorderSide(color: AppColors.border),
++    );
++    if (gradient != null) {
++      return Container(
++        padding: padding,
++        clipBehavior: Clip.antiAlias,
++        decoration: BoxDecoration(
++          gradient: gradient,
++          borderRadius: BorderRadius.circular(22),
++        ),
++        child: child,
++      );
++    }
++    return Material(
++      color: AppColors.surface,
++      shape: shape,
++      clipBehavior: Clip.antiAlias,
++      child: Padding(padding: padding, child: child),
++    );
++  }
+ }
+ 
++/// Rounded monogram tile tinted with the stock's own colour.
++class StockBadge extends StatelessWidget {
++  const StockBadge({super.key, required this.symbol, this.size = 42});
++  final String symbol;
++  final double size;
++
++  @override
++  Widget build(BuildContext context) {
++    final color = AppColors.stockColor(symbol);
++    return Container(
++      width: size,
++      height: size,
++      alignment: Alignment.center,
++      decoration: BoxDecoration(
++        color: color.withValues(alpha: .15),
++        borderRadius: BorderRadius.circular(size * .32),
++        border: Border.all(color: color.withValues(alpha: .4)),
++      ),
++      child: Text(
++        symbol.substring(0, 2),
++        style: TextStyle(
++          color: color,
++          fontWeight: FontWeight.w800,
++          fontSize: size * .34,
++          letterSpacing: .4,
++        ),
++      ),
++    );
++  }
++}
++
++/// Change and change % with a direction arrow, coloured gain/loss.
+ class DeltaText extends StatelessWidget {
+   const DeltaText({
+     super.key,
+     required this.change,
+-    required this.percent,
+-    this.align = CrossAxisAlignment.end,
++    required this.basisPoints,
++    this.align = TextAlign.end,
++    this.fontSize = 12,
+   });
+-  final int change, percent;
+-  final CrossAxisAlignment align;
++  final int change, basisPoints;
++  final TextAlign align;
++  final double fontSize;
++
+   @override
+   Widget build(BuildContext context) {
+-    final good = change >= 0;
+-    final color = good ? AppColors.gain : AppColors.loss;
+-    return Column(
+-      crossAxisAlignment: align,
+-      children: [
+-        Text(
+-          money(change, signed: true),
+-          style: TextStyle(color: color, fontWeight: FontWeight.w700),
+-        ),
+-        Text(
+-          percent == 0
+-              ? '0.00%'
+-              : '${percent >= 0 ? '+' : '-'}${(percent.abs() / 100).toStringAsFixed(2)}%',
+-          style: TextStyle(color: color, fontSize: 12),
++    final color = change > 0
++        ? AppColors.gain
++        : change < 0
++            ? AppColors.loss
++            : AppColors.textMuted;
++    final arrow = change > 0 ? '▲' : (change < 0 ? '▼' : '•');
++    return Text(
++      '$arrow ${money(change.abs())} (${percent(basisPoints.abs())})',
++      textAlign: align,
++      maxLines: 1,
++      style: TextStyle(
++        color: color,
++        fontSize: fontSize,
++        fontWeight: FontWeight.w700,
++        fontFeatures: const [FontFeature.tabularFigures()],
++      ),
++    );
++  }
++}
++
++/// Minimal line chart of recent prices.
++class Sparkline extends StatelessWidget {
++  const Sparkline({
++    super.key,
++    required this.values,
++    required this.color,
++    this.width = 52,
++    this.height = 26,
++  });
++  final List<int> values;
++  final Color color;
++  final double width, height;
++
++  @override
++  Widget build(BuildContext context) => RepaintBoundary(
++        child: CustomPaint(
++          size: Size(width, height),
++          painter: _SparkPainter(values, color),
+         ),
+-      ],
++      );
++}
++
++class _SparkPainter extends CustomPainter {
++  _SparkPainter(this.values, this.color);
++  final List<int> values;
++  final Color color;
++
++  @override
++  void paint(Canvas canvas, Size size) {
++    if (values.length < 2) return;
++    var low = values.first, high = values.first;
++    for (final v in values) {
++      if (v < low) low = v;
++      if (v > high) high = v;
++    }
++    final span = high == low ? 1 : high - low;
++    final step = size.width / (values.length - 1);
++    final path = Path();
++    for (var i = 0; i < values.length; i++) {
++      final x = i * step;
++      final y = size.height - 2 - (values[i] - low) / span * (size.height - 4);
++      if (i == 0) {
++        path.moveTo(x, y);
++      } else {
++        path.lineTo(x, y);
++      }
++    }
++    final fill = Path.from(path)
++      ..lineTo(size.width, size.height)
++      ..lineTo(0, size.height)
++      ..close();
++    canvas.drawPath(
++      fill,
++      Paint()
++        ..shader = LinearGradient(
++          begin: Alignment.topCenter,
++          end: Alignment.bottomCenter,
++          colors: [color.withValues(alpha: .26), color.withValues(alpha: 0)],
++        ).createShader(Offset.zero & size),
++    );
++    canvas.drawPath(
++      path,
++      Paint()
++        ..color = color
++        ..style = PaintingStyle.stroke
++        ..strokeWidth = 1.5
++        ..strokeJoin = StrokeJoin.round,
+     );
+   }
++
++  @override
++  bool shouldRepaint(_SparkPainter old) => true;
+ }
+ 
++/// One live price row. It listens to a single symbol's [quote] so a tick only
++/// rebuilds this row, and flashes green/red only when the price really moved.
+ class QuoteTile extends StatefulWidget {
+   const QuoteTile({
+     super.key,
++    required this.symbol,
+     required this.quote,
++    required this.history,
+     required this.onTap,
+     this.trailing,
+   });
++  final String symbol;
+   final ValueListenable<Quote> quote;
++  final List<int> history;
+   final VoidCallback onTap;
+   final Widget? trailing;
++
+   @override
+   State<QuoteTile> createState() => _QuoteTileState();
+ }
+ 
+ class _QuoteTileState extends State<QuoteTile> {
+-  Color _flash = Colors.transparent;
++  int _flash = 0; // 1 up, -1 down, 0 idle
++  Timer? _clear;
++
+   @override
+   void initState() {
+     super.initState();
+-    widget.quote.addListener(_flashTick);
++    widget.quote.addListener(_onTick);
++  }
++
++  @override
++  void didUpdateWidget(QuoteTile old) {
++    super.didUpdateWidget(old);
++    if (old.quote != widget.quote) {
++      old.quote.removeListener(_onTick);
++      widget.quote.addListener(_onTick);
++    }
+   }
+ 
+   @override
+   void dispose() {
+-    widget.quote.removeListener(_flashTick);
++    _clear?.cancel();
++    widget.quote.removeListener(_onTick);
+     super.dispose();
+   }
+ 
+-  void _flashTick() {
+-    setState(
+-      () => _flash = widget.quote.value.isUp
+-          ? AppColors.gain.withValues(alpha: .10)
+-          : AppColors.loss.withValues(alpha: .10),
+-    );
+-    Future.delayed(const Duration(milliseconds: 360), () {
+-      if (mounted) setState(() => _flash = Colors.transparent);
++  void _onTick() {
++    setState(() => _flash = widget.quote.value.direction);
++    _clear?.cancel();
++    _clear = Timer(const Duration(milliseconds: 420), () {
++      if (mounted) setState(() => _flash = 0);
+     });
+   }
+ 
+   @override
+-  Widget build(BuildContext context) => ValueListenableBuilder<Quote>(
+-    valueListenable: widget.quote,
+-    builder: (_, q, __) => AnimatedContainer(
+-      duration: const Duration(milliseconds: 220),
+-      color: _flash,
+-      child: ListTile(
++  Widget build(BuildContext context) {
++    final q = widget.quote.value;
++    final flashColor = _flash > 0
++        ? AppColors.gain.withValues(alpha: .13)
++        : _flash < 0
++            ? AppColors.loss.withValues(alpha: .13)
++            : Colors.transparent;
++    final priceColor = _flash > 0
++        ? AppColors.gain
++        : _flash < 0
++            ? AppColors.loss
++            : AppColors.textPrimary;
++
++    return RepaintBoundary(
++      child: InkWell(
+         onTap: widget.onTap,
+-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+-        title: Text(
+-          q.symbol,
+-          style: const TextStyle(fontWeight: FontWeight.w800),
+-        ),
+-        subtitle: Text(
+-          'NSE  •  Live',
+-          style: Theme.of(context).textTheme.bodySmall,
+-        ),
+-        trailing:
+-            widget.trailing ??
+-            Column(
+-              mainAxisAlignment: MainAxisAlignment.center,
+-              crossAxisAlignment: CrossAxisAlignment.end,
+-              children: [
+-                Text(
+-                  money(q.last),
+-                  style: const TextStyle(
+-                    fontWeight: FontWeight.w800,
+-                    fontSize: 16,
+-                  ),
++        child: AnimatedContainer(
++          duration: const Duration(milliseconds: 260),
++          color: flashColor,
++          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
++          child: LayoutBuilder(builder: (context, constraints) {
++            final minWidth = widget.trailing == null ? 300 : 360;
++            final showSpark = constraints.maxWidth >= minWidth;
++            return Row(children: [
++              StockBadge(symbol: widget.symbol),
++              const SizedBox(width: 12),
++              Expanded(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    Text(
++                      widget.symbol,
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                      style: AppStyles.symbol,
++                    ),
++                    const SizedBox(height: 2),
++                    const Text('NSE · EQ', style: AppStyles.caption),
++                  ],
+                 ),
+-                DeltaText(change: q.change, percent: q.changePercent),
++              ),
++              if (showSpark) ...[
++                Sparkline(
++                  values: widget.history,
++                  color: q.change >= 0 ? AppColors.gain : AppColors.loss,
++                ),
++                const SizedBox(width: 12),
+               ],
+-            ),
++              Column(
++                crossAxisAlignment: CrossAxisAlignment.end,
++                children: [
++                  Text(
++                    money(q.last),
++                    style: AppStyles.price.copyWith(color: priceColor),
++                  ),
++                  const SizedBox(height: 2),
++                  DeltaText(change: q.change, basisPoints: q.changePercent),
++                ],
++              ),
++              if (widget.trailing != null) ...[
++                const SizedBox(width: 4),
++                widget.trailing!,
++              ],
++            ]);
++          }),
++        ),
+       ),
+-    ),
+-  );
++    );
++  }
++}
++
++/// Pulsing "LIVE" badge that shows the current feed rate.
++class LivePill extends StatefulWidget {
++  const LivePill({super.key, required this.feed});
++  final MarketFeed feed;
++
++  @override
++  State<LivePill> createState() => _LivePillState();
++}
++
++class _LivePillState extends State<LivePill> with SingleTickerProviderStateMixin {
++  late final AnimationController _pulse = AnimationController(
++    vsync: this,
++    duration: const Duration(milliseconds: 900),
++  )..repeat(reverse: true);
++
++  @override
++  void dispose() {
++    _pulse.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) => Container(
++        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
++        decoration: BoxDecoration(
++          color: Colors.black.withValues(alpha: .25),
++          borderRadius: BorderRadius.circular(20),
++        ),
++        child: Row(mainAxisSize: MainAxisSize.min, children: [
++          FadeTransition(
++            opacity: Tween<double>(begin: .3, end: 1).animate(_pulse),
++            child: Container(
++              width: 8,
++              height: 8,
++              decoration: const BoxDecoration(
++                color: AppColors.gain,
++                shape: BoxShape.circle,
++              ),
++            ),
++          ),
++          const SizedBox(width: 7),
++          ValueListenableBuilder<int>(
++            valueListenable: widget.feed.ticksPerSecond,
++            builder: (_, tps, __) => Text(
++              'LIVE · $tps ticks/s',
++              style: const TextStyle(
++                fontSize: 11.5,
++                fontWeight: FontWeight.w800,
++                letterSpacing: .6,
++                color: AppColors.textPrimary,
++              ),
++            ),
++          ),
++        ]),
++      );
+ }
+ 
+ class EmptyState extends StatelessWidget {
+@@ -136,29 +379,42 @@
+   final IconData icon;
+   final String title, message;
+   final Widget? action;
++
+   @override
+   Widget build(BuildContext context) => Center(
+-    child: Padding(
+-      padding: const EdgeInsets.all(32),
+-      child: Column(
+-        mainAxisSize: MainAxisSize.min,
+-        children: [
+-          CircleAvatar(
+-            radius: 30,
+-            backgroundColor: AppColors.primary.withValues(alpha: .10),
+-            child: Icon(icon, color: AppColors.primary, size: 30),
+-          ),
+-          const SizedBox(height: 16),
+-          Text(title, style: Theme.of(context).textTheme.titleLarge),
+-          const SizedBox(height: 6),
+-          Text(
+-            message,
+-            textAlign: TextAlign.center,
+-            style: Theme.of(context).textTheme.bodySmall,
++        child: Padding(
++          padding: const EdgeInsets.all(32),
++          child: Column(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              Container(
++                width: 68,
++                height: 68,
++                decoration: BoxDecoration(
++                  shape: BoxShape.circle,
++                  gradient: LinearGradient(
++                    begin: Alignment.topLeft,
++                    end: Alignment.bottomRight,
++                    colors: [
++                      AppColors.gold.withValues(alpha: .25),
++                      AppColors.cyan.withValues(alpha: .12),
++                    ],
++                  ),
++                  border: Border.all(color: AppColors.gold.withValues(alpha: .35)),
++                ),
++                child: Icon(icon, color: AppColors.gold, size: 30),
++              ),
++              const SizedBox(height: 18),
++              Text(title, style: Theme.of(context).textTheme.titleLarge),
++              const SizedBox(height: 6),
++              Text(
++                message,
++                textAlign: TextAlign.center,
++                style: Theme.of(context).textTheme.bodySmall,
++              ),
++              if (action != null) ...[const SizedBox(height: 20), action!],
++            ],
+           ),
+-          if (action != null) ...[const SizedBox(height: 20), action!],
+-        ],
+-      ),
+-    ),
+-  );
++        ),
++      );
+ }
+--- app/trading_app/test/money_test.dart	2026-12-01 12:23:06.000000000 +0530
++++ new/trading_app/test/money_test.dart	2026-12-01 14:50:19.423446648 +0530
+@@ -1,9 +1,78 @@
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:trading_app/core/app_theme.dart';
++import 'package:trading_app/models/models.dart';
++import 'package:trading_app/services/order_validator.dart';
+ 
+ void main() {
+-  test('formats paise without floating point artifacts', () {
+-    expect(money(12345), '₹123.45');
+-    expect(money(-250, signed: true), '-₹2.50');
++  group('money formatting', () {
++    test('formats paise without floating point artifacts', () {
++      expect(money(12345), '₹123.45');
++      expect(money(-250, signed: true), '-₹2.50');
++      expect(money(5), '₹0.05');
++    });
++
++    test('uses Indian digit grouping', () {
++      expect(money(12345678), '₹1,23,456.78');
++      expect(money(10000000), '₹1,00,000.00');
++    });
++
++    test('divRound rounds half away from zero', () {
++      expect(divRound(5, 2), 3);
++      expect(divRound(-5, 2), -3);
++      expect(divRound(1, 3), 0);
++      expect(divRound(2, 3), 1);
++    });
++  });
++
++  group('holding cost basis', () {
++    test('keeps every paisa when averaging in', () {
++      final h = Holding(symbol: 'ITC', quantity: 1, invested: 10001);
++      h.applyBuy(2, 20000);
++      expect(h.quantity, 3);
++      expect(h.invested, 30001); // exact, no truncation drift
++    });
++
++    test('partial sell removes a proportional cost, full sell zeroes it', () {
++      final h = Holding(symbol: 'ITC', quantity: 3, invested: 30001);
++      h.applySell(1);
++      expect(h.quantity, 2);
++      expect(h.invested, 20001);
++      h.applySell(2);
++      expect(h.quantity, 0);
++      expect(h.invested, 0);
++    });
++
++    test('pnl is exact', () {
++      final h = Holding(symbol: 'LT', quantity: 10, invested: 3642800);
++      expect(h.pnl(364290), 100);
++    });
++  });
++
++  group('order validation', () {
++    OrderCheck buy(String q, {int balance = 1000000}) => OrderValidator.check(
++        input: q, isBuy: true, price: 100000, balance: balance, held: 0);
++    OrderCheck sell(String q, {int held = 5}) => OrderValidator.check(
++        input: q, isBuy: false, price: 100000, balance: 0, held: held);
++
++    test('rejects empty, zero, negative and fractional quantities', () {
++      expect(buy('').isValid, isFalse);
++      expect(buy('0').error, contains('greater than zero'));
++      expect(buy('-3').error, contains('negative'));
++      expect(buy('1.5').error, contains('whole'));
++      expect(buy('abc').isValid, isFalse);
++    });
++
++    test('blocks a buy above the balance', () {
++      expect(buy('10').isValid, isTrue); // 10 x 1000 = 10,000 == balance
++      final over = buy('11');
++      expect(over.isValid, isFalse);
++      expect(over.quantity, 11); // still available for the projected value
++    });
++
++    test('blocks a sell above the held quantity', () {
++      expect(sell('5').isValid, isTrue);
++      expect(sell('6').error, contains('only hold 5'));
++      expect(sell('1', held: 0).error, contains('do not hold'));
++    });
+   });
+ }
+--- app/trading_app/README.md	2026-12-01 13:22:08.000000000 +0530
++++ new/trading_app/README.md	2026-12-01 14:50:24.519446951 +0530
+@@ -1,7 +1,7 @@
+ # Meridian Trade
+ 
+-A local-first Flutter trading simulator with live mock prices, persisted
+-watchlists, market buy/sell tickets, and real-time holdings P&L.
++A local-first Flutter trading simulator: live mock prices, persisted
++watchlists, market buy/sell tickets and real-time holdings P&L.
+ 
+ ## Run
+ 
+@@ -10,15 +10,39 @@
+ flutter run
+ ```
+ 
+-There is no backend or account setup. App data is stored on-device with Hive.
+-The simulator starts with an INR 100,000 cash balance. To stress-test the UI,
+-change `MarketFeed.tickInterval` in `lib/main.dart`.
++No backend or account setup. State (wallet, watchlists, holdings, orders) is
++stored on-device with Hive. The simulator starts with INR 1,00,000.00 cash.
++
++```bash
++flutter analyze && flutter test
++```
++
++## Stress-testing the feed
++
++Open the **Market** tab and switch *Feed speed* to **Stress · 80/s**
++(8 ticks per stock per second, 80 overall). The defaults are constants in
++`lib/services/market_feed.dart` (`MarketFeed.normalTps`, `MarketFeed.stressTps`).
+ 
+ ## Architecture
+ 
+-The app follows MVC with GetX:
++MVC with GetX:
+ 
+-- `lib/models`: domain entities and persisted market/portfolio data.
+-- `lib/controllers`: GetX controllers that coordinate application actions.
+-- `lib/views`: screens and presentation-only widgets.
+-- `lib/widgets` and `lib/core`: reusable UI components and design tokens.
++| Folder | Responsibility |
++| --- | --- |
++| `lib/models` | Domain entities (`Quote`, `Holding`, `Order`, `Watchlist`) |
++| `lib/services` | `MarketFeed` (single price source), `PortfolioStore` (Hive), `OrderValidator` |
++| `lib/controllers` | `AppController`: every user action goes through here |
++| `lib/views` | Screens: watchlists, market, holdings, ticket, orders |
++| `lib/widgets`, `lib/core` | Reusable widgets, design tokens, money formatting |
++
++### Design decisions
++
++- **Money is integer paise.** Nothing uses `double` for prices, balances or
++  P&L. A holding stores its exact total cost (`invested`), so the average price
++  is derived and never drifts.
++- **Per-symbol `ValueNotifier`s.** A tick rebuilds only the rows bound to that
++  symbol. Holdings rows listen individually, the summary listens only to held
++  symbols, and list order is recomputed on a throttled `revision` (<= 20/s) and
++  rebuilds the list only when the order really changed.
++- **Orders execute at the LTP read at the instant of submission** and are
++  validated live (balance, held quantity, whole positive numbers).
