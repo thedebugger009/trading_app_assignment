@@ -338,7 +338,7 @@ class _LivePillState extends State<LivePill> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: .25),
+          color: Colors.white.withValues(alpha: .22),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -362,7 +362,7 @@ class _LivePillState extends State<LivePill> with SingleTickerProviderStateMixin
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: .6,
-                color: AppColors.textPrimary,
+                color: Colors.white,
               ),
             ),
           ),

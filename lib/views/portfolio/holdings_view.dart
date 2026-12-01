@@ -171,7 +171,7 @@ class _Summary extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: .25),
+                color: Colors.white.withValues(alpha: .20),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(

@@ -117,7 +117,7 @@ class _SpeedChip extends StatelessWidget {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: selected ? AppColors.gold : Colors.black.withValues(alpha: .25),
+            color: selected ? AppColors.gold : Colors.white.withValues(alpha: .20),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(

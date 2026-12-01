@@ -99,7 +99,7 @@ class WatchlistsView extends StatelessWidget {
         proxyDecorator: (child, index, animation) => Material(
           color: AppColors.surfaceHigh,
           elevation: 8,
-          shadowColor: Colors.black,
+          shadowColor: AppColors.indigo.withValues(alpha: .25),
           borderRadius: BorderRadius.circular(14),
           child: child,
         ),
@@ -159,21 +159,10 @@ class WatchlistsView extends StatelessWidget {
   Future<void> _showMenu(BuildContext context, Watchlist watchlist) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
-      builder: (sheet) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.edit_outlined),
-            title: const Text('Rename watchlist'),
-            onTap: () => Navigator.pop(sheet, 'rename'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline_rounded, color: AppColors.loss),
-            title: const Text('Delete watchlist',
-                style: TextStyle(color: AppColors.loss)),
-            onTap: () => Navigator.pop(sheet, 'delete'),
-          ),
-          const SizedBox(height: 8),
-        ]),
+      builder: (sheet) => _WatchlistActionsSheet(
+        name: watchlist.name,
+        onRename: () => Navigator.pop(sheet, 'rename'),
+        onDelete: () => Navigator.pop(sheet, 'delete'),
       ),
     );
     if (!context.mounted) return;
@@ -227,18 +216,32 @@ class WatchlistsView extends StatelessWidget {
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Row(children: [
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: AppColors.cyan.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: const Icon(Icons.bookmark_add_rounded, color: AppColors.cyan),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Add to ${watchlist.name}',
                           style: Theme.of(sheet).textTheme.titleLarge),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text('${watchlist.symbols.length} selected',
                           style: AppStyles.caption),
                     ]),
                   ),
-                  TextButton(
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 15),
+                    ),
                     onPressed: () => Navigator.pop(sheet),
                     child: const Text('Done'),
                   ),
@@ -299,17 +302,18 @@ class _ListChips extends StatelessWidget {
             ),
           ),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppColors.gold.withValues(alpha: .5)),
+            color: AppColors.indigo.withValues(alpha: .10),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.indigo.withValues(alpha: .22)),
             ),
             child: const Row(children: [
-              Icon(Icons.add_rounded, size: 18, color: AppColors.gold),
+              Icon(Icons.add_rounded, size: 18, color: AppColors.indigo),
               SizedBox(width: 4),
               Text('New',
                   style: TextStyle(
-                      color: AppColors.gold, fontWeight: FontWeight.w800)),
+                      color: AppColors.indigo, fontWeight: FontWeight.w800)),
             ]),
           ),
         ),
@@ -372,8 +376,13 @@ class _PickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.cyan.withValues(alpha: .07) : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Row(children: [
             StockBadge(symbol: symbol, size: 38),
             const SizedBox(width: 12),
@@ -388,6 +397,98 @@ class _PickerRow extends StatelessWidget {
               color: selected ? AppColors.gold : AppColors.textMuted,
             ),
           ]),
+        ),
+      );
+}
+
+class _WatchlistActionsSheet extends StatelessWidget {
+  const _WatchlistActionsSheet({
+    required this.name,
+    required this.onRename,
+    required this.onDelete,
+  });
+  final String name;
+  final VoidCallback onRename, onDelete;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.indigo.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.bookmarks_rounded, color: AppColors.indigo),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 2),
+                  const Text('Watchlist settings', style: AppStyles.caption),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 18),
+            _ActionTile(
+              icon: Icons.edit_rounded,
+              color: AppColors.indigo,
+              title: 'Rename watchlist',
+              subtitle: 'Change this list’s name',
+              onTap: onRename,
+            ),
+            const SizedBox(height: 8),
+            _ActionTile(
+              icon: Icons.delete_outline_rounded,
+              color: AppColors.loss,
+              title: 'Delete watchlist',
+              subtitle: 'Remove this list permanently',
+              onTap: onDelete,
+            ),
+          ]),
+        ),
+      );
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+  final IconData icon;
+  final Color color;
+  final String title, subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: color.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: AppStyles.caption),
+              ])),
+              Icon(Icons.chevron_right_rounded, color: color),
+            ]),
+          ),
         ),
       );
 }
@@ -432,22 +533,49 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: TextField(
-          controller: _text,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          onChanged: (_) => setState(() => _error = null),
-          onSubmitted: (_) => _submit(),
-          decoration: InputDecoration(hintText: widget.hint, errorText: _error),
-        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [AppColors.indigo, AppColors.cyan]),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const Icon(Icons.bookmark_add_rounded, color: Colors.white),
+          ),
+          const SizedBox(height: 16),
+          Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 5),
+          const Text('Keep your market ideas beautifully organised.',
+              textAlign: TextAlign.center, style: AppStyles.caption),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _text,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              hintText: widget.hint ?? 'Watchlist name',
+              errorText: _error,
+              prefixIcon: const Icon(Icons.edit_outlined),
+            ),
+          ),
+        ]),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(104, 46),
+              backgroundColor: AppColors.indigo,
+              foregroundColor: Colors.white,
+            ),
             onPressed: _submit,
             child: Text(widget.action),
           ),
