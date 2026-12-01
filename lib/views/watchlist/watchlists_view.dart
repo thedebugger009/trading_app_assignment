@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../controllers/app_controller.dart';
-import '../core/app_theme.dart';
-import '../models/models.dart';
-import '../services/market_feed.dart';
-import '../widgets/trade_widgets.dart';
-import 'market_view.dart' show openTicket;
+import '../../controllers/app_controller.dart';
+import '../../core/app_theme.dart';
+import '../../models/models.dart';
+import '../../services/market_feed.dart';
+import '../../widgets/trade_widgets.dart';
+import '../market/market_view.dart' show openTicket;
 
 /// Multiple persisted watchlists: create / rename / delete lists, add stocks
 /// from a picker, drag to reorder, swipe to remove.

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../controllers/app_controller.dart';
-import '../core/app_theme.dart';
-import '../models/models.dart';
-import '../widgets/trade_widgets.dart';
+import '../../controllers/app_controller.dart';
+import '../../core/app_theme.dart';
+import '../../models/models.dart';
+import '../../widgets/trade_widgets.dart';
 
 /// Persisted order history, newest first.
 class OrdersView extends StatelessWidget {
@@ -27,16 +27,55 @@ class OrdersView extends StatelessWidget {
               );
             }
             return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: orders.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) => _OrderCard(order: orders[i]),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+              itemCount: orders.length + 1,
+              separatorBuilder: (_, index) =>
+                  SizedBox(height: index == 0 ? 18 : 10),
+              itemBuilder: (_, i) {
+                if (i == 0) return _OrdersHeader(orderCount: orders.length);
+                return _OrderCard(order: orders[i - 1]);
+              },
             );
           },
         ),
       ),
     );
   }
+}
+
+class _OrdersHeader extends StatelessWidget {
+  const _OrdersHeader({required this.orderCount});
+  final int orderCount;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF5146E5), Color(0xFF2379D9)],
+        ),
+        child: Row(children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: .18),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(Icons.receipt_long_rounded, color: Colors.white),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Activity',
+                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text('$orderCount executed ${orderCount == 1 ? 'order' : 'orders'}',
+                  style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 12)),
+            ]),
+          ),
+        ]),
+      );
 }
 
 class _OrderCard extends StatelessWidget {
@@ -47,8 +86,8 @@ class _OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = order.isBuy ? AppColors.gain : AppColors.loss;
     return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(children: [
+      padding: const EdgeInsets.all(16),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         StockBadge(symbol: order.symbol),
         const SizedBox(width: 12),
         Expanded(
@@ -73,14 +112,14 @@ class _OrderCard extends StatelessWidget {
                 ),
               ),
             ]),
-            const SizedBox(height: 3),
-            Text(formatDateTime(order.time), style: AppStyles.caption),
+            const SizedBox(height: 5),
+            Text('Executed ${formatDateTime(order.time)}', style: AppStyles.caption),
           ]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(money(order.value), style: AppStyles.price),
           const SizedBox(height: 3),
-          Text('${order.quantity} × ${money(order.price)}', style: AppStyles.caption),
+          Text('${order.quantity} shares at ${money(order.price)}', style: AppStyles.caption),
         ]),
       ]),
     );

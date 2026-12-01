@@ -21,7 +21,7 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
       side: const BorderSide(color: AppColors.border),
     );
     if (gradient != null) {
@@ -30,13 +30,15 @@ class AppCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           gradient: gradient,
-          borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         ),
         child: child,
       );
     }
     return Material(
       color: AppColors.surface,
+      elevation: 2,
+      shadowColor: AppColors.ink.withValues(alpha: .06),
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: padding, child: child),

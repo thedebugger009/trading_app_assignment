@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../controllers/app_controller.dart';
-import '../core/app_theme.dart';
-import 'holdings_view.dart';
-import 'market_view.dart';
-import 'orders_view.dart';
-import 'watchlists_view.dart';
+import '../../controllers/app_controller.dart';
+import '../../core/app_theme.dart';
+import '../market/market_view.dart';
+import '../orders/orders_view.dart';
+import '../portfolio/holdings_view.dart';
+import '../watchlist/watchlists_view.dart';
 
 /// App shell: brand bar, the three main tabs and the bottom navigation.
 class TradingHome extends GetView<AppController> {

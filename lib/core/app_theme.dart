@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
 export 'app_colors.dart';
@@ -7,7 +8,7 @@ export 'money.dart';
 
 abstract final class AppTheme {
   static ThemeData build() {
-    const scheme = ColorScheme.dark(
+    const scheme = ColorScheme.light(
       primary: AppColors.gold,
       onPrimary: AppColors.ink,
       secondary: AppColors.cyan,
@@ -18,8 +19,9 @@ abstract final class AppTheme {
       outline: AppColors.border,
     );
 
-    final base = ThemeData(brightness: Brightness.dark, useMaterial3: true)
-        .textTheme
+    final base = GoogleFonts.poppinsTextTheme(
+      ThemeData(brightness: Brightness.light, useMaterial3: true).textTheme,
+    )
         .apply(
           bodyColor: AppColors.textPrimary,
           displayColor: AppColors.textPrimary,
@@ -33,9 +35,9 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.ink,
+      scaffoldBackgroundColor: AppColors.canvas,
       textTheme: base.copyWith(
         headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
         titleLarge: base.titleLarge?.copyWith(
@@ -47,7 +49,7 @@ abstract final class AppTheme {
         bodySmall: base.bodySmall?.copyWith(color: AppColors.textMuted),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.ink,
+        backgroundColor: AppColors.canvas,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -65,6 +67,8 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
+        elevation: 8,
+        shadowColor: AppColors.ink.withValues(alpha: .08),
         surfaceTintColor: Colors.transparent,
         indicatorColor: AppColors.gold.withValues(alpha: .16),
         height: 68,
@@ -97,14 +101,14 @@ abstract final class AppTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surfaceHigh,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.surfaceHigh,
-        contentTextStyle: const TextStyle(color: AppColors.textPrimary),
+        backgroundColor: AppColors.ink,
+        contentTextStyle: const TextStyle(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       inputDecorationTheme: InputDecorationTheme(

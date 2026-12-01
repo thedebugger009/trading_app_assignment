@@ -2,11 +2,11 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../controllers/app_controller.dart';
-import '../core/app_theme.dart';
-import '../models/models.dart';
-import '../widgets/trade_widgets.dart';
-import 'market_view.dart' show openTicket;
+import '../../controllers/app_controller.dart';
+import '../../core/app_theme.dart';
+import '../../models/models.dart';
+import '../../widgets/trade_widgets.dart';
+import '../market/market_view.dart' show openTicket;
 
 /// Portfolio with live P&L.
 ///
@@ -151,10 +151,13 @@ class _Summary extends StatelessWidget {
               ? AppColors.gain
               : pnl < 0
                   ? AppColors.loss
-                  : AppColors.textPrimary;
+                  : Colors.white;
 
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('TOTAL P&L', style: AppStyles.label),
+            const Text(
+              'TOTAL P&L',
+              style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+            ),
             const SizedBox(height: 8),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -194,12 +197,15 @@ class _Summary extends StatelessWidget {
   Widget _stat(String label, String value) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppStyles.label),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+          ),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(value, style: AppStyles.number.copyWith(fontSize: 16)),
+            child: Text(value, style: AppStyles.number.copyWith(fontSize: 16, color: Colors.white)),
           ),
         ],
       );

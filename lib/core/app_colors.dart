@@ -4,27 +4,28 @@ import 'package:flutter/material.dart';
 /// mint/coral market colours and a distinct hue for every stock.
 abstract final class AppColors {
   // Surfaces
-  static const ink = Color(0xFF080C14);
-  static const surface = Color(0xFF0F1524);
-  static const surfaceHigh = Color(0xFF172036);
-  static const border = Color(0xFF222C47);
+  static const ink = Color(0xFF14213D);
+  static const canvas = Color(0xFFF6F8FC);
+  static const surface = Color(0xFFFFFFFF);
+  static const surfaceHigh = Color(0xFFF0F4FA);
+  static const border = Color(0xFFDDE5F1);
 
   // Text
-  static const textPrimary = Color(0xFFEAF0FF);
-  static const textMuted = Color(0xFF8391B2);
+  static const textPrimary = Color(0xFF17233F);
+  static const textMuted = Color(0xFF6E7C96);
 
   // Brand + semantic
-  static const gold = Color(0xFFF4B942);
-  static const cyan = Color(0xFF38D0EE);
-  static const indigo = Color(0xFF3B3FD8);
-  static const gain = Color(0xFF1FD6A4);
-  static const loss = Color(0xFFFF5C7C);
+  static const gold = Color(0xFFF2A900);
+  static const cyan = Color(0xFF1D9BF0);
+  static const indigo = Color(0xFF5B5CE2);
+  static const gain = Color(0xFF0CA678);
+  static const loss = Color(0xFFE54865);
 
   /// Hero cards (wallet, portfolio summary).
   static const heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF2B2FA6), Color(0xFF14527F), Color(0xFF0E6B77)],
+    colors: [Color(0xFF5146E5), Color(0xFF2379D9), Color(0xFF17A2A4)],
   );
 
   static const _stockColors = <String, Color>{

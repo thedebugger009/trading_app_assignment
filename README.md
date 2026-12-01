@@ -32,7 +32,7 @@ MVC with GetX:
 | `lib/models` | Domain entities (`Quote`, `Holding`, `Order`, `Watchlist`) |
 | `lib/services` | `MarketFeed` (single price source), `PortfolioStore` (Hive), `OrderValidator` |
 | `lib/controllers` | `AppController`: every user action goes through here |
-| `lib/views` | Screens: watchlists, market, holdings, ticket, orders |
+| `lib/views` | Feature-organized screens: `shell`, `splash`, `watchlist`, `market`, `portfolio`, and `orders` |
 | `lib/widgets`, `lib/core` | Reusable widgets, design tokens, money formatting |
 
 ### Design decisions

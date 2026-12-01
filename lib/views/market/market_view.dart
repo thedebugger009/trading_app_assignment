@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../controllers/app_controller.dart';
-import '../core/app_theme.dart';
-import '../services/market_feed.dart';
-import '../widgets/trade_widgets.dart';
+import '../../controllers/app_controller.dart';
+import '../../core/app_theme.dart';
+import '../../services/market_feed.dart';
+import '../../widgets/trade_widgets.dart';
 import 'ticket_view.dart';
 
 void openTicket(BuildContext context, AppController app, String symbol) {
@@ -58,7 +58,10 @@ class _WalletHero extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Text('AVAILABLE CASH', style: AppStyles.label),
+          const Text(
+            'AVAILABLE CASH',
+            style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+          ),
           const Spacer(),
           LivePill(feed: app.market),
         ]),
@@ -68,11 +71,17 @@ class _WalletHero extends StatelessWidget {
           builder: (_, __) => FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(money(app.store.balance), style: AppStyles.bigNumber),
+            child: Text(
+              money(app.store.balance),
+              style: AppStyles.bigNumber.copyWith(color: Colors.white),
+            ),
           ),
         ),
         const SizedBox(height: 18),
-        const Text('FEED SPEED', style: AppStyles.label),
+        const Text(
+          'FEED SPEED',
+          style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.4),
+        ),
         const SizedBox(height: 8),
         ValueListenableBuilder<int>(
           valueListenable: app.market.ticksPerSecond,
@@ -116,7 +125,7 @@ class _SpeedChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
-              color: selected ? AppColors.ink : AppColors.textPrimary,
+              color: selected ? AppColors.ink : Colors.white,
             ),
           ),
         ),

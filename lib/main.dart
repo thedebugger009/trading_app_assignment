@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import 'controllers/app_controller.dart';
 import 'core/app_theme.dart';
 import 'services/portfolio_store.dart';
-import 'views/splash_view.dart';
+import 'views/splash/splash_view.dart';
 
 /// Application composition root. It wires repositories to controllers and then
 /// hands control to the view layer.

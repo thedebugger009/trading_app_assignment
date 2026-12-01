@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
-import '../controllers/app_controller.dart';
-import '../core/app_theme.dart';
-import '../models/models.dart';
-import '../services/order_validator.dart';
-import '../widgets/trade_widgets.dart';
+import '../../controllers/app_controller.dart';
+import '../../core/app_theme.dart';
+import '../../models/models.dart';
+import '../../services/order_validator.dart';
+import '../../widgets/trade_widgets.dart';
 
 class TicketView extends StatefulWidget {
   const TicketView({super.key, required this.symbol, required this.app});
