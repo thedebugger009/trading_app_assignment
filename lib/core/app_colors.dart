@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Meridian design tokens: a deep ink-navy base with a gold brand accent,
-/// mint/coral market colours and a distinct hue for every stock.
+/// Meridian design tokens: crisp neutral surfaces with an indigo brand accent,
+/// teal/coral market colours and a distinct hue for every stock.
 abstract final class AppColors {
   // Surfaces
   static const ink = Color(0xFF14213D);
@@ -15,9 +15,9 @@ abstract final class AppColors {
   static const textMuted = Color(0xFF6E7C96);
 
   // Brand + semantic
-  static const gold = Color(0xFFF2A900);
-  static const cyan = Color(0xFF1D9BF0);
-  static const indigo = Color(0xFF5B5CE2);
+  static const gold = Color(0xFF6854D9);
+  static const cyan = Color(0xFF129B8B);
+  static const indigo = Color(0xFF6854D9);
   static const gain = Color(0xFF0CA678);
   static const loss = Color(0xFFE54865);
 
