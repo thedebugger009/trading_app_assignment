@@ -233,7 +233,7 @@ class _SortChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              color: selected ? AppColors.ink : AppColors.textMuted,
+              color: selected ? Colors.white : AppColors.textMuted,
             ),
           ),
         ),

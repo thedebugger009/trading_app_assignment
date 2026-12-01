@@ -15,7 +15,7 @@ abstract final class AppColors {
   static const textMuted = Color(0xFF6E7C96);
 
   // Brand + semantic
-  static const gold = Color(0xFF6854D9);
+  static const gold = Color(0xFF147C78);
   static const cyan = Color(0xFF129B8B);
   static const indigo = Color(0xFF6854D9);
   static const gain = Color(0xFF0CA678);

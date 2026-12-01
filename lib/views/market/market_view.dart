@@ -125,7 +125,7 @@ class _SpeedChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
-              color: selected ? AppColors.ink : Colors.white,
+              color: Colors.white,
             ),
           ),
         ),

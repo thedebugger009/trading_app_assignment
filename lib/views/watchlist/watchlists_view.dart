@@ -304,16 +304,16 @@ class _ListChips extends StatelessWidget {
           child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             decoration: BoxDecoration(
-            color: AppColors.indigo.withValues(alpha: .10),
+            color: AppColors.gold.withValues(alpha: .10),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: AppColors.indigo.withValues(alpha: .22)),
+            border: Border.all(color: AppColors.gold.withValues(alpha: .22)),
             ),
             child: const Row(children: [
-              Icon(Icons.add_rounded, size: 18, color: AppColors.indigo),
+              Icon(Icons.add_rounded, size: 18, color: AppColors.gold),
               SizedBox(width: 4),
               Text('New',
                   style: TextStyle(
-                      color: AppColors.indigo, fontWeight: FontWeight.w800)),
+                      color: AppColors.gold, fontWeight: FontWeight.w800)),
             ]),
           ),
         ),
@@ -342,7 +342,7 @@ class _ListChips extends StatelessWidget {
               label,
               style: TextStyle(
                 fontWeight: FontWeight.w800,
-                color: selected ? AppColors.ink : AppColors.textPrimary,
+                color: selected ? Colors.white : AppColors.textPrimary,
               ),
             ),
             const SizedBox(width: 8),
@@ -352,7 +352,7 @@ class _ListChips extends StatelessWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: selected
-                    ? AppColors.ink.withValues(alpha: .6)
+                    ? Colors.white.withValues(alpha: .72)
                     : AppColors.textMuted,
               ),
             ),

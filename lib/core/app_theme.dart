@@ -10,7 +10,7 @@ abstract final class AppTheme {
   static ThemeData build() {
     const scheme = ColorScheme.light(
       primary: AppColors.gold,
-      onPrimary: AppColors.ink,
+      onPrimary: Colors.white,
       secondary: AppColors.cyan,
       onSecondary: AppColors.ink,
       surface: AppColors.surface,
