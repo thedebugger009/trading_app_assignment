@@ -91,36 +91,82 @@ class _OrderCard extends StatelessWidget {
         StockBadge(symbol: order.symbol),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Text(order.symbol, style: AppStyles.symbol),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  order.isBuy ? 'BUY' : 'SELL',
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: .8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            order.symbol,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppStyles.symbol,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: .15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            order.isBuy ? 'BUY' : 'SELL',
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .8,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(money(order.value), style: AppStyles.price),
+                    ),
+                  ),
+                ],
               ),
-            ]),
-            const SizedBox(height: 5),
-            Text('Executed ${formatDateTime(order.time)}', style: AppStyles.caption),
-          ]),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Executed ${formatDateTime(order.time)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppStyles.caption,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${order.quantity} shares at ${money(order.price)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: AppStyles.caption,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(money(order.value), style: AppStyles.price),
-          const SizedBox(height: 3),
-          Text('${order.quantity} shares at ${money(order.price)}', style: AppStyles.caption),
-        ]),
       ]),
     );
   }
