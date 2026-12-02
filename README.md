@@ -94,6 +94,6 @@ per stock per second (80 overall). Feed defaults are defined in
 - Android launch resources are under `android/app/src/main/res/`.
 - iOS icons and launch resources are under `ios/Runner/Assets.xcassets/` and
   `ios/Runner/Base.lproj/LaunchScreen.storyboard`.
-
+- `assets/company_logos/` contains all trading company logos
 After changing a launcher icon, uninstall the existing Android app before
 running again; some launchers cache the previous icon.
