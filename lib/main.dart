@@ -45,7 +45,7 @@ class MeridianApp extends GetView<AppController> {
     );
     return GetMaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Trading',
+      title: 'MERIDIAN',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
