@@ -126,7 +126,7 @@ class _TicketViewState extends State<TicketView> {
         Expanded(child: _sideButton('SELL', false)),
       ]),
       const SizedBox(height: 22),
-      const Text('QUANTITY', style: AppStyles.label),
+       Text('QUANTITY', style: AppStyles.label),
       const SizedBox(height: 8),
       Row(children: [
         _stepButton(Icons.remove_rounded, () => _step(-1)),
@@ -154,12 +154,12 @@ class _TicketViewState extends State<TicketView> {
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.error_outline_rounded, size: 18, color: AppColors.loss),
+             Icon(Icons.error_outline_rounded, size: 18, color: AppColors.loss),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 inlineError,
-                style: const TextStyle(color: AppColors.loss, fontWeight: FontWeight.w600),
+                style:  TextStyle(color: AppColors.loss, fontWeight: FontWeight.w600),
               ),
             ),
           ]),
@@ -196,7 +196,7 @@ class _TicketViewState extends State<TicketView> {
         ),
         onPressed: check.isValid && !_submitting ? _submit : null,
         child: _submitting
-            ? const SizedBox(
+            ?  SizedBox(
                 width: 22,
                 height: 22,
                 child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.ink),
@@ -208,7 +208,7 @@ class _TicketViewState extends State<TicketView> {
               ),
       ),
       const SizedBox(height: 12),
-      const Text(
+       Text(
         'Market order · executes at the live price at the moment you submit.',
         textAlign: TextAlign.center,
         style: AppStyles.caption,
@@ -231,7 +231,7 @@ class _TicketViewState extends State<TicketView> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(widget.symbol, style: AppStyles.symbol.copyWith(fontSize: 19)),
             const SizedBox(height: 2),
-            const Text('NSE · Market order', style: AppStyles.caption),
+             Text('NSE · Market order', style: AppStyles.caption),
           ]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -279,7 +279,7 @@ class _TicketViewState extends State<TicketView> {
         color: AppColors.surfaceHigh,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: AppColors.border),
         ),
         child: InkWell(
           customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -304,7 +304,7 @@ class _TicketViewState extends State<TicketView> {
   Widget _line(String label, String value, {bool big = false}) => Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textMuted)),
+          Text(label, style: TextStyle(color: AppColors.textMuted)),
           Text(
             value,
             style: big
@@ -350,7 +350,7 @@ class OrderConfirmationView extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 '${order.isBuy ? 'Bought' : 'Sold'} ${order.quantity} share${order.quantity == 1 ? '' : 's'} of ${order.symbol}',
-                style: const TextStyle(color: AppColors.textMuted),
+                style: TextStyle(color: AppColors.textMuted),
               ),
               const SizedBox(height: 24),
               AppCard(
@@ -389,7 +389,7 @@ class OrderConfirmationView extends StatelessWidget {
   Widget _row(String label, String value, {Color? valueColor}) => Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textMuted)),
+          Text(label, style: TextStyle(color: AppColors.textMuted)),
           Text(value, style: AppStyles.number.copyWith(color: valueColor)),
         ],
       );

@@ -64,6 +64,7 @@ flutter:
 
   assets:
     - assets/app_logo/
+    - assets/company_logos/
     - assets/splash/
 
 flutter_launcher_icons:

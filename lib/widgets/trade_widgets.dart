@@ -22,7 +22,7 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: AppColors.border),
     );
     if (gradient != null) {
       return Container(
@@ -46,11 +46,24 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// Rounded monogram tile tinted with the stock's own colour.
+/// Compact official company mark, with the original monogram as a safe fallback.
 class StockBadge extends StatelessWidget {
   const StockBadge({super.key, required this.symbol, this.size = 42});
   final String symbol;
   final double size;
+
+  static const _logos = <String, String>{
+    'RELIANCE': 'assets/company_logos/reliance.png',
+    'TCS': 'assets/company_logos/tcs.png',
+    'INFY': 'assets/company_logos/infy.png',
+    'HDFCBANK': 'assets/company_logos/hdfcbank.png',
+    'ICICIBANK': 'assets/company_logos/icicibank.png',
+    'SBIN': 'assets/company_logos/sbin.png',
+    'ITC': 'assets/company_logos/itc.png',
+    'LT': 'assets/company_logos/lt.png',
+    'BHARTIARTL': 'assets/company_logos/bhartiartl.png',
+    'AXISBANK': 'assets/company_logos/axisbank.png',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -64,13 +77,19 @@ class StockBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * .32),
         border: Border.all(color: color.withValues(alpha: .4)),
       ),
-      child: Text(
-        symbol.substring(0, 2),
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w800,
-          fontSize: size * .34,
-          letterSpacing: .4,
+      child: Image.asset(
+        _logos[symbol]!,
+        width: size * .68,
+        height: size * .68,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => Text(
+          symbol.substring(0, 2),
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w800,
+            fontSize: size * .34,
+            letterSpacing: .4,
+          ),
         ),
       ),
     );
@@ -279,7 +298,7 @@ class _QuoteTileState extends State<QuoteTile> {
                       style: AppStyles.symbol,
                     ),
                     const SizedBox(height: 2),
-                    const Text('NSE · EQ', style: AppStyles.caption),
+                    Text('NSE · EQ', style: AppStyles.caption),
                   ],
                 ),
               ),
@@ -347,7 +366,7 @@ class _LivePillState extends State<LivePill> with SingleTickerProviderStateMixin
             child: Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
+              decoration:  BoxDecoration(
                 color: AppColors.gain,
                 shape: BoxShape.circle,
               ),

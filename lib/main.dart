@@ -13,26 +13,43 @@ import 'views/splash/splash_view.dart';
 /// live in `MarketFeed.normalTps` / `MarketFeed.stressTps`.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: AppColors.surface,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: AppColors.surface,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
   final portfolioStore = await PortfolioStore.open();
   Get.put(AppController(store: portfolioStore), permanent: true);
   runApp(const MeridianApp());
 }
 
-class MeridianApp extends StatelessWidget {
+class MeridianApp extends GetView<AppController> {
   const MeridianApp({super.key});
 
   @override
-  Widget build(BuildContext context) => GetMaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Meridian Trade',
-        theme: AppTheme.build(),
-        themeMode: ThemeMode.dark,
-        home: const SplashView(),
-      );
+  Widget build(BuildContext context) => Obx(() {
+    final dark = controller.isDarkMode.value;
+    AppPalette.isDark = dark;
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: AppColors.surface,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
+    );
+    return GetMaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Meridian Trade',
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      home: const SplashView(),
+    );
+  });
 }

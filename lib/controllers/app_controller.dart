@@ -14,6 +14,9 @@ class AppController extends GetxController {
   final selectedTab = 0.obs;
   final selectedWatchlist = 0.obs;
   final holdingSort = HoldingSort.pnl.obs;
+  final isDarkMode = false.obs;
+
+  void toggleTheme() => isDarkMode.toggle();
 
   /// Latest traded price for [symbol], in paise.
   int ltp(String symbol) => market.quotes[symbol]!.value.last;

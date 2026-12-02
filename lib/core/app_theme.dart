@@ -7,26 +7,34 @@ export 'app_styles.dart';
 export 'money.dart';
 
 abstract final class AppTheme {
-  static ThemeData build() {
-    const scheme = ColorScheme.light(
-      primary: AppColors.gold,
+  static ThemeData light() => _build(false);
+  static ThemeData dark() => _build(true);
+
+  static ThemeData _build(bool dark) {
+    final canvas = dark ? const Color(0xFF0B1220) : const Color(0xFFF6F8FC);
+    final surface = dark ? const Color(0xFF121D31) : Colors.white;
+    final surfaceHigh = dark ? const Color(0xFF1A2841) : const Color(0xFFF0F4FA);
+    final border = dark ? const Color(0xFF2A3A55) : const Color(0xFFDDE5F1);
+    final primaryText = dark ? const Color(0xFFEAF1FC) : const Color(0xFF17233F);
+    final mutedText = dark ? const Color(0xFF9FB1CC) : const Color(0xFF6E7C96);
+    final accent = dark ? const Color(0xFF31A99D) : const Color(0xFF147C78);
+    final cyan = dark ? const Color(0xFF31C2B4) : const Color(0xFF129B8B);
+    final loss = dark ? const Color(0xFFFB7185) : const Color(0xFFE54865);
+    final scheme = ColorScheme(
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: accent,
       onPrimary: Colors.white,
-      secondary: AppColors.cyan,
-      onSecondary: AppColors.ink,
-      surface: AppColors.surface,
-      onSurface: AppColors.textPrimary,
-      error: AppColors.loss,
-      outline: AppColors.border,
+      secondary: cyan,
+      onSecondary: primaryText,
+      error: loss,
+      onError: Colors.white,
+      surface: surface,
+      onSurface: primaryText,
+      outline: border,
     );
-
     final base = GoogleFonts.poppinsTextTheme(
-      ThemeData(brightness: Brightness.light, useMaterial3: true).textTheme,
-    )
-        .apply(
-          bodyColor: AppColors.textPrimary,
-          displayColor: AppColors.textPrimary,
-        );
-
+      ThemeData(brightness: scheme.brightness, useMaterial3: true).textTheme,
+    ).apply(bodyColor: primaryText, displayColor: primaryText);
     OutlineInputBorder outline(Color color, [double width = 1]) =>
         OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -35,9 +43,9 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: scheme.brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.canvas,
+      scaffoldBackgroundColor: canvas,
       textTheme: base.copyWith(
         headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
         titleLarge: base.titleLarge?.copyWith(
@@ -46,10 +54,11 @@ abstract final class AppTheme {
           letterSpacing: -.2,
         ),
         titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        bodySmall: base.bodySmall?.copyWith(color: AppColors.textMuted),
+        bodySmall: base.bodySmall?.copyWith(color: mutedText),
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.canvas,
+      appBarTheme: AppBarTheme(
+        backgroundColor: canvas,
+        foregroundColor: primaryText,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -57,20 +66,16 @@ abstract final class AppTheme {
         titleTextStyle: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w800,
-          color: AppColors.textPrimary,
+          color: primaryText,
         ),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.border,
-        thickness: 1,
-        space: 1,
-      ),
+      dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: surface,
         elevation: 8,
-        shadowColor: AppColors.ink.withValues(alpha: .08),
+        shadowColor: Colors.black.withValues(alpha: dark ? .24 : .08),
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.gold.withValues(alpha: .16),
+        indicatorColor: accent.withValues(alpha: dark ? .25 : .16),
         height: 68,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
@@ -78,48 +83,44 @@ abstract final class AppTheme {
             fontWeight: states.contains(WidgetState.selected)
                 ? FontWeight.w700
                 : FontWeight.w500,
-            color: states.contains(WidgetState.selected)
-                ? AppColors.gold
-                : AppColors.textMuted,
+            color: states.contains(WidgetState.selected) ? accent : mutedText,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
-            color: states.contains(WidgetState.selected)
-                ? AppColors.gold
-                : AppColors.textMuted,
+            color: states.contains(WidgetState.selected) ? accent : mutedText,
           ),
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.surface,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        dragHandleColor: AppColors.border,
-        shape: RoundedRectangleBorder(
+        dragHandleColor: border,
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink,
+        backgroundColor: dark ? const Color(0xFF243550) : AppColors.ink,
         contentTextStyle: const TextStyle(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surfaceHigh,
-        hintStyle: const TextStyle(color: AppColors.textMuted),
-        border: outline(AppColors.border),
-        enabledBorder: outline(AppColors.border),
-        focusedBorder: outline(AppColors.gold, 1.5),
-        errorBorder: outline(AppColors.loss),
-        focusedErrorBorder: outline(AppColors.loss, 1.5),
+        fillColor: surfaceHigh,
+        hintStyle: TextStyle(color: mutedText),
+        border: outline(border),
+        enabledBorder: outline(border),
+        focusedBorder: outline(accent, 1.5),
+        errorBorder: outline(loss),
+        focusedErrorBorder: outline(loss, 1.5),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -131,8 +132,8 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(48),
-          foregroundColor: AppColors.textPrimary,
-          side: const BorderSide(color: AppColors.border),
+          foregroundColor: primaryText,
+          side: BorderSide(color: border),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),

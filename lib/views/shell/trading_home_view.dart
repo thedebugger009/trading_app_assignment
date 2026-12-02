@@ -28,6 +28,17 @@ class TradingHome extends GetView<AppController> {
           title: const _BrandMark(),
           actions: [
             IconButton(
+              tooltip: controller.isDarkMode.value
+                  ? 'Switch to light mode'
+                  : 'Switch to dark mode',
+              icon: Icon(
+                controller.isDarkMode.value
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+              ),
+              onPressed: controller.toggleTheme,
+            ),
+            IconButton(
               tooltip: 'Order history',
               icon: const Icon(Icons.receipt_long_rounded),
               onPressed: () => Navigator.of(context).push(
@@ -77,7 +88,7 @@ class _BrandMark extends StatelessWidget {
             height: 32,
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) =>
-                const Icon(Icons.show_chart_rounded, color: AppColors.gold),
+                Icon(Icons.show_chart_rounded, color: AppColors.gold),
           ),
         ),
         const SizedBox(width: 10),
